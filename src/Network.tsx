@@ -36,7 +36,9 @@ export default function Network() {
     const controller = new AbortController()
     let live = true
     async function rpc(method: string, params: unknown[] = []) {
-      const response = await fetch('https://api.' + cluster + '.solana.com', {
+      const endpoint =
+        cluster === 'mainnet-beta' ? 'https://solana-rpc.publicnode.com' : 'https://api.devnet.solana.com'
+      const response = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
@@ -107,7 +109,9 @@ export default function Network() {
         <button aria-pressed={auto} onClick={() => tick(!auto)}>
           Auto 30s · {auto ? 'on' : 'off'}
         </button>
-        <small>{time}</small>
+        <small>
+          {time} · {cluster === 'mainnet-beta' ? 'PublicNode' : 'Solana devnet'}
+        </small>
       </div>
       <div className="row tabs">
         {pages.map((p, i) => (

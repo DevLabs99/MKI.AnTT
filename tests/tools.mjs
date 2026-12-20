@@ -69,6 +69,14 @@ const request =
       ['compile_rattle', { source: 'invalid' }],
       ['get_example', { name: '../example.rt' }],
       ['generate_client', { name: 'rattler_escrow.rt' }],
+      ['about', {}],
+      ['read_explore_entry', { name: 'Fee' }],
+      ['explain_failure', { source: 'invalid' }],
+      [
+        'compile_rattle',
+        { compiler: '0.1.0', root: 'src/main.rt', files: { 'src/main.rt': index.examples['unlock.rt'] } },
+      ],
+      ['compile_rattle', { root: '../hello.rt', files: { '../hello.rt': 'invalid' } }],
     ].map(([name, args]) => ['tools/call', { name, arguments: args }]),
   ]
     .map(([method, params], id) => JSON.stringify({ jsonrpc: '2.0', id, method, params }))
@@ -83,7 +91,7 @@ const results = child.stdout
   .trim()
   .split('\n')
   .map((l) => JSON.parse(l).result)
-assert.equal(results[1].tools.length, 19)
+assert.equal(results[1].tools.length, 23)
 assert.equal(
   JSON.parse(results[2].content[0].text).sha256,
   outcomes.find((o) => o.file === 'hello.rt').sha256,
@@ -92,6 +100,11 @@ for (let i = 3; i <= 5; i++) assert(JSON.parse(results[i].content[0].text).ok)
 assert(JSON.parse(results[6].content[0].text).identical)
 assert(results[7].isError && results[8].isError)
 assert(JSON.parse(results[9].content[0].text).typescript.includes('TransactionInstruction'))
+assert.equal(JSON.parse(results[10].content[0].text).tools.length, 23)
+assert.equal(JSON.parse(results[11].content[0].text).key, 'Fee')
+assert(JSON.parse(results[12].content[0].text).diagnostic)
+assert(JSON.parse(results[13].content[0].text).sha256)
+assert(results[14].isError)
 console.log(
   outcomes.length,
   'deterministic Rattle programs,',

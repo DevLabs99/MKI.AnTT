@@ -28,6 +28,10 @@ const tools = [
   'get_program_activity',
   'inspect_program',
   'verify_program',
+  'about',
+  'read_explore_entry',
+  'explain_failure',
+  'get_rattle_node_report',
 ]
 function Snippet({ code }: { code: string }) {
   const [state, set] = useState('Copy')
@@ -81,15 +85,16 @@ function Agents() {
         <details>
           <summary>Upstream Rattle MCP</summary>
           <p>
-            The hosted upstream server is independent. Requests to it leave your machine. Keep private code
-            on the local server.
+            The hosted upstream server is independent. The local get_rattle_node_report tool queries it
+            without forwarding local data. Requests to it leave your machine. Keep private code on the local
+            server.
           </p>
-          <Snippet code="claude mcp add --transport http rattle https://rattlesolana.xyz/mcp" />
-          <Snippet code="codex mcp add rattle --url https://rattlesolana.xyz/mcp" />
+          <Snippet code="claude mcp add --transport http rattle https://www.rattlesolana.xyz/mcp" />
+          <Snippet code="codex mcp add rattle --url https://www.rattlesolana.xyz/mcp" />
         </details>
       </section>
       <section className="panel">
-        <h2>19 local tools</h2>
+        <h2>{tools.length} local tools</h2>
         <p>
           Try “Compile rattler_escrow.rt, then check the Escrow proof and explain exactly what it covers.”
         </p>
@@ -105,13 +110,17 @@ function Agents() {
               <div className="entry" key={t}>
                 <b>{t}</b>
                 <span>
-                  {i < 4
-                    ? 'Local index'
-                    : i < 7
-                      ? 'Local WebAssembly'
-                      : i < 12
-                        ? 'Recorded or native'
-                        : 'Read-only RPC'}
+                  {t === 'get_rattle_node_report'
+                    ? 'Upstream report'
+                    : i >= 19
+                      ? 'Local utility'
+                      : i < 4
+                        ? 'Local index'
+                        : i < 7
+                          ? 'Local WebAssembly'
+                          : i < 12
+                            ? 'Recorded or native'
+                            : 'Read-only RPC'}
                 </span>
               </div>
             ),

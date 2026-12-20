@@ -44,7 +44,32 @@ const str = { type: 'string', maxLength: 131072 }
 const cluster = { type: 'string', enum: ['mainnet', 'devnet'], default: 'devnet' }
 const address = { type: 'string', pattern: '^[1-9A-HJ-NP-Za-km-z]{32,44}$' }
 const bool = { type: 'boolean' }
-const program = { name: str, source: str }
+const program = {
+  name: str,
+  source: str,
+  root: str,
+  files: { type: 'object', additionalProperties: str, maxProperties: 48 },
+}
+const compilerChoice = { type: 'string', enum: ['0.4.0', '0.1.0'] }
+const legacyCompiler = await loadCompiler(await file('public/engine/rattle_svm-0.1.0.wasm'))
+function virtualPath(name: string) {
+  if (!name || name.length > 140 || !/^([a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.rt$/.test(name))
+    throw Error('Use relative .rt paths without dot segments')
+  return name
+}
+function customFiles(a: Args) {
+  const accepted: Record<string, string> = {}
+  if (a.files === undefined) return accepted
+  if (!a.files || Array.isArray(a.files) || typeof a.files !== 'object' || Object.keys(a.files).length > 48)
+    throw Error('Expected up to 48 virtual files')
+  let len = 0
+  for (const [path, text] of Object.entries(a.files)) {
+    if (typeof text !== 'string' || (len += Buffer.byteLength(text)) > 512 * 1024)
+      throw Error('Limit 512 KiB of virtual source')
+    accepted[virtualPath(path)] = text
+  }
+  return accepted
+}
 function tool(
   name: string,
   description: string,
@@ -66,17 +91,18 @@ function findProof(a: Args) {
   return record
 }
 function snippet(a: Args) {
-  const name = String(a.name || 'hello.rt')
-  if (!/^[\w-]+\.rt$/.test(name)) throw Error('Expected a single .rt filename')
-  const source = a.source ?? index.examples[name]
+  const path = virtualPath(typeof a.root === 'string' ? a.root : 'examples/' + String(a.name || 'hello.rt'))
+  const name = path.split('/').at(-1)!
+  const extra = customFiles(a)
+  const source = a.source ?? extra[path] ?? (a.root ? undefined : index.examples[name])
   if (typeof source !== 'string' || !source.trim() || Buffer.byteLength(source) > 131072)
     throw Error('Provide up to 128 KiB of source or a bundled example')
-  return { name, source }
+  return { name, source, path, extra }
 }
 function compile(a: Args) {
-  const { name, source } = snippet(a)
-  const path = 'examples/' + name
-  const r = compiler.compileFiles(path, { ...index.lib, [path]: source })
+  const { name, source, path, extra } = snippet(a)
+  const toolchain = a.compiler === '0.1.0' ? legacyCompiler : compiler
+  const r = toolchain.compileFiles(path, { ...index.lib, ...extra, [path]: source })
   if (!r.ok) throw Error(r.error || 'Compile failed')
   return { name, source, so: r.so as Uint8Array, asm: r.asm, instructions: r.instructions }
 }
@@ -90,6 +116,96 @@ function compare(a: Uint8Array, b: Uint8Array) {
   if (i === a.length) while (i < b.length && b[i] === 0) i++
   return { match: false, firstDifference: i }
 }
+tool('about', 'Capabilities, checks and trusted boundaries of the local server.', {}, [], () => ({
+  name: '[MKI.AnTT]',
+  versions: registry.versions,
+  programs: Object.keys(index.examples).length,
+  compiler: ['0.4.0', '0.1.0'],
+  tools: specifications.map((t) => t.name),
+  wallet: false,
+  limits: topics.limitations,
+}))
+tool(
+  'read_explore_entry',
+  'Read a built-in program with a freshly compiled digest or a specific checked model.',
+  { name: str },
+  ['name'],
+  (a) => {
+    const name = String(a.name)
+    const record = rules.find(
+      (r: Args) => r.key === name || r.title === name || r.key + ' · ' + r.title === name,
+    )
+    if (record) return record
+    const p = compile({ name })
+    return { name, source: p.source, ...info(p.so), instructions: p.instructions }
+  },
+)
+tool(
+  'explain_failure',
+  'Locate a Rattle compiler diagnostic or examine a supplied log locally.',
+  { ...program, log: str, compiler: compilerChoice },
+  [],
+  (a) => {
+    let text = String(a.log ?? '')
+    if (!text) {
+      try {
+        const p = compile(a)
+        return {
+          compiled: true,
+          ...info(p.so),
+          message: 'No compile failure. Provide a runtime log for a transaction error.',
+        }
+      } catch (e) {
+        text = e instanceof Error ? e.message : String(e)
+      }
+    }
+    const pos = /(?:^|\s)(?:([^\s:]+\.rt):)?(\d+):(\d+):/.exec(text)
+    let line
+    if (pos && (a.source || a.name || a.files)) {
+      const source = (pos[1] && customFiles(a)[pos[1]]) || snippet(a).source
+      line = source.split('\n')[Number(pos[2]) - 1]
+    }
+    const hint = /module|find file/i.test(text)
+      ? 'Check the virtual module path and include the referenced .rt files.'
+      : /overflow|underflow/i.test(text)
+        ? 'Inspect the operand bounds and rounding policy before narrowing a value.'
+        : /signer|signature/i.test(text)
+          ? 'Check the declared accounts and the signer flags on the instruction.'
+          : /custom program error/i.test(text)
+            ? 'Match the program error number with the build’s IDL and logs.'
+            : 'Start with the first diagnostic. Check delimiters, argument types and the surrounding declaration.'
+    return {
+      diagnostic: text.slice(0, 4096),
+      line: pos ? Number(pos[2]) : undefined,
+      column: pos ? Number(pos[3]) : undefined,
+      sourceLine: line,
+      hint,
+    }
+  },
+)
+tool(
+  'get_rattle_node_report',
+  'Read the upstream public discovery report. Sends no local code or user parameters.',
+  {},
+  [],
+  async () => {
+    const r = await fetch('https://www.rattlesolana.xyz/mcp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({
+        id: 1,
+        jsonrpc: '2.0',
+        method: 'tools/call',
+        params: { name: 'get_rattle_node_report', arguments: {} },
+      }),
+      signal: AbortSignal.timeout(15000),
+    })
+    if (!r.ok) throw Error('Report unavailable: HTTP ' + r.status)
+    const res = await r.json()
+    if (res.error || !res.result) throw Error('No upstream report available')
+    return { source: 'Rattle Solana MCP', available: !res.result.isError, report: res.result.content }
+  },
+)
 tool('search_docs', 'Look up local documentation.', { query: str }, [], (a) =>
   Object.entries(topics).filter((v) =>
     v
@@ -112,7 +228,14 @@ tool('get_example', 'Return a bundled source, or list example names.', { name: s
 tool(
   'compile_rattle',
   'Compile a Rattle file with the bundled Wasm compiler.',
-  { ...program, assembly: bool, binary: bool },
+  {
+    ...program,
+    compiler: compilerChoice,
+    assembly: bool,
+    binary: bool,
+    include_binary: bool,
+    include_assembly: bool,
+  },
   [],
   (a) => {
     const p = compile(a)
@@ -121,8 +244,8 @@ tool(
       sourceHash: sha(p.source),
       ...info(p.so),
       instructions: p.instructions,
-      ...(a.binary ? { elf: Buffer.from(p.so).toString('base64') } : {}),
-      ...(a.assembly ? { assembly: p.asm } : {}),
+      ...(a.binary || a.include_binary ? { elf: Buffer.from(p.so).toString('base64') } : {}),
+      ...(a.assembly || a.include_assembly ? { assembly: p.asm } : {}),
       proof: 'No formal proof follows from compilation.',
     }
   },
@@ -130,7 +253,7 @@ tool(
 tool(
   'generate_client',
   'Generate a Rattler TypeScript client and interface from Rattle source.',
-  { ...program, address },
+  { name: str, source: str, address },
   [],
   async (a) => {
     const p = snippet(a)
@@ -303,17 +426,21 @@ tool(
 tool(
   'verify_program',
   'Compare source build to the deployed executable and report padding.',
-  { cluster, address, ...program },
-  ['address', 'source'],
+  { cluster, address, ...program, compiler: compilerChoice },
+  ['address'],
   async (a) => {
+    if (!a.source && !a.name && !a.root) throw Error('Specify the source, a name or a virtual root')
     const p = compile(a),
       { raw, ...facts } = await deployed(a)
     const comparison = compare(p.so, raw)
     let legacy
-    if (!comparison.match) {
-      const old = await loadCompiler(await file('public/engine/rattle_svm-0.1.0.wasm'))
-      const r = old.compileFiles('examples/' + p.name, { ...index.lib, ['examples/' + p.name]: p.source })
-      if (r.ok && r.so) legacy = { version: '0.1.0', ...info(r.so), ...compare(r.so, raw) }
+    if (!comparison.match && a.compiler === undefined) {
+      try {
+        const r = compile({ ...a, compiler: '0.1.0' })
+        legacy = { version: '0.1.0', ...info(r.so), ...compare(r.so, raw) }
+      } catch {
+        /* Older compiler may not support the newer dialect. */
+      }
     }
     return {
       ...facts,
@@ -321,7 +448,7 @@ tool(
       deployedWithPadding: info(raw),
       ...comparison,
       legacy,
-      matchedCompiler: comparison.match ? '0.4.0' : legacy?.match ? '0.1.0' : null,
+      matchedCompiler: comparison.match ? (a.compiler ?? '0.4.0') : legacy?.match ? '0.1.0' : null,
     }
   },
 )

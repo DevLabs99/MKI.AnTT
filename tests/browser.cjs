@@ -28,29 +28,32 @@ mkdirSync(dir, { recursive: true })
         'getClusterNodes',
         'getSignaturesForAddress',
       ])
-      await p.route(/^https:\/\/api\.(devnet|mainnet-beta)\.solana\.com\//, async (route) => {
-        const r = route.request()
-        if (r.method() === 'OPTIONS')
-          return route.fulfill({
-            status: 204,
-            headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' },
-          })
-        if (!allowed.has(r.postDataJSON()?.method)) return route.abort()
-        try {
-          const resp = await fetch(r.url(), {
-            method: 'POST',
-            body: r.postData(),
-            headers: { 'content-type': 'application/json' },
-          })
-          await route.fulfill({
-            status: resp.status,
-            headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' },
-            body: await resp.text(),
-          })
-        } catch {
-          await route.abort()
-        }
-      })
+      await p.route(
+        /^https:\/\/(?:api\.devnet\.solana\.com|solana-rpc\.publicnode\.com)\//,
+        async (route) => {
+          const r = route.request()
+          if (r.method() === 'OPTIONS')
+            return route.fulfill({
+              status: 204,
+              headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' },
+            })
+          if (!allowed.has(r.postDataJSON()?.method)) return route.abort()
+          try {
+            const resp = await fetch(r.url(), {
+              method: 'POST',
+              body: r.postData(),
+              headers: { 'content-type': 'application/json', Origin: new URL(base).origin },
+            })
+            await route.fulfill({
+              status: resp.status,
+              headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' },
+              body: await resp.text(),
+            })
+          } catch {
+            await route.abort()
+          }
+        },
+      )
     }
     const snap = async (f) => {
       await p.waitForTimeout(450)

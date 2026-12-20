@@ -30,13 +30,13 @@ Open [127.0.0.1:5173](http://127.0.0.1:5173). Use the arrow keys or drag a slide
 | Verify | Local executable equality, program-data comparisons, public GitHub file import, upgrade authority and portable receipts |
 | Network | Mainnet and devnet reads, epoch, validators, reported versions, recent blocks, account activity and an optional M0 discovery client checkout |
 | Archive | Search and export example sources and saved devnet matches. Optional moderated team catalogue |
-| Agents | A local stdio MCP server with 19 tools and separate upstream connection instructions |
+| Agents | A local stdio MCP server with 23 tools and separate upstream connection instructions |
 
 ### Checks and trust boundaries
 
 These are developer tools for research and devnet testing. A proof is scoped to the statement, definitions and premises shown in its log. The hand-written AnTT models are independent of the translated Lean declarations. The sBPF certificates apply to the two Lean builds and their respective compiler checks. They do not certify arbitrary Rattle output, an external compiler, wallet behavior or the chain. A stored record is unsigned. Only use records from a trusted checkout or rerun the checks.
 
-Network lookups use public Solana endpoints and may be throttled. The network's version counts are based on self-reported peer versions. Always review the wallet, full devnet genesis hash, program digest and rent estimate. Only a user signature can submit the deployment. A failed batch can leave accounts funded with test SOL. No payment, mainnet write or private key is required to use the developer tools.
+The browser uses PublicNode for mainnet and the public Solana RPC for devnet. Network lookups use public endpoints and may be throttled. The network's version counts are based on self-reported peer versions. Always review the wallet, full devnet genesis hash, program digest and rent estimate. Only a user signature can submit the deployment. A failed batch can leave accounts funded with test SOL. No payment, mainnet write or private key is required to use the developer tools.
 
 ### Developer guides
 
