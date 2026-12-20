@@ -1,6 +1,6 @@
 {
   "name": "mki-antt",
-  "version": "0.3.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "description": "A Solana workbench for Rattle, Lean 4 and AnTT",
@@ -27,7 +27,12 @@
     "test:lab": "node tests/lab.mjs",
     "test:workspace": "node tests/workspace.mjs",
     "test:release": "node tests/release.cjs",
-    "test:api": "node tests/service.mjs"
+    "test:api": "node tests/service.mjs",
+    "test:deploy": "node tests/deploy.mjs",
+    "test:community": "node tests/community.mjs",
+    "test:clients": "node tests/clients.mjs",
+    "test:flows": "node tests/flows.mjs",
+    "test:http": "node tests/http.mjs"
   },
   "dependencies": {
     "@fontsource/ibm-plex-mono": "^5.2.0",
@@ -41,6 +46,7 @@
     "react-dom": "^19.2.0"
   },
   "devDependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
     "@types/node": "^24.0.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",

@@ -5,6 +5,7 @@ exec 3>&1 1>&2
 phase(){ echo "step $1" >&3; }
 fetch(){ curl -fsSL --max-time 300 --retry 3 --retry-delay 2 "$1" -o "$2"; echo "$3  $2" | sha256sum -c; }
 mkdir -p /opt/mki
+install -d -m 0700 -o 1000 -g 1000 /opt/mki/community
 if [[ -f isolate.c ]]; then cc -O2 -Wall -o .isolate isolate.c; fi
 if [[ -f package-lock.json ]]; then
  phase 'installing litesvm'

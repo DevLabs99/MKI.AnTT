@@ -11,6 +11,6 @@ zip -qX "$file" NOTICE.md .gitignore package.json package-lock.json \
   proofs/*.{lean,antt} proofs/programs/*.lean public/proofs/index.json \
   public/licenses/*.txt public/engine/{examples.json,rattlec.wasm,interfaces.wasm,models.wasm,rattle_svm-0.1.0.wasm} \
   scripts/{mki,accept.mts,bridge.sh,wasm.sh,registry.mjs,native-setup.sh,discovery.sh,rattler.sh} \
-  tests/{inspect,interfaces,rpc,tools,worker,catalogue}.mjs src/{interfaces.ts,vendor/rattlec.js} agents/mki.mts
+  tests/{inspect,interfaces,rpc,tools,worker,catalogue}.mjs src/{interfaces.ts,mki-sdk.ts,vendor/rattlec.js} agents/mki.mts
 unzip -tq "$file"
 mv "$file" public/mki-tools.zip

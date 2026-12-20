@@ -11,6 +11,7 @@ const types = {
   '.wasm': 'application/wasm',
   '.json': 'application/json',
   '.zip': 'application/zip',
+  '.ts': 'text/plain',
   '.txt': 'text/plain',
 }
 const urls = {}

@@ -1,8 +1,10 @@
-# [MKI.AnTT] · 0.3.0
+# [MKI.AnTT] · 0.5.0
 
 A darkroom for Solana development. Flick through seven photographs, compile a Rattle program, check a theorem and compare the build with bytes on devnet. The portable edition runs locally. The full source includes the Java worker, Rust modules, Lean 4 and AnTT examples, MCP server and optional team catalogue.
 
 ## What changed
+
+Version 0.5 adds a persistent SQLite community directory with approval and withdrawal, a read-only HTTP API, nine hosted MCP tools, a downloadable TypeScript client and network analytics. Version 0.4 adds wallet-reviewed devnet invocation, upgrades, authority transfer, resumable buffers and automatic byte comparison. See the [deployment and service guide](docs/release.md) for setup, recovery and tests.
 
 Version 0.2 adds the project editor, pinned GitHub and ZIP snapshots, transaction simulation, compute measurements and account assertions. Version 0.3 pairs live Lean 4 and AnTT jobs with VM results for five supported program types. See the [transaction lab guide](docs/lab.md) for setup, test fixtures, evidence limits and release checks.
 
@@ -28,13 +30,13 @@ Open [127.0.0.1:5173](http://127.0.0.1:5173). Use the arrow keys or drag a slide
 
 | Desk | Capabilities |
 | --- | --- |
-| Compiler | Rattle WASM 0.4.0 and historical 0.1.0, 18 examples, multi-file builds, GitHub and ZIP import, LiteSVM, IDL, generated clients, download and opt-in devnet deployment |
+| Compiler | Rattle WASM 0.4.0 and historical 0.1.0, 18 examples, multi-file builds, GitHub and ZIP import, LiteSVM, IDL, generated clients, download and devnet deployment, invocation, upgrades and authority transfer |
 | Prover | Custom arithmetic claims, five transaction suites, four paired library models, translated declarations rechecked with both AnTT kernels, two Lean SVM builds, binary certificates, checker output, optional native reruns |
 | Compare | Exact fee splits, a bounded Rust pool calculator, compiler benchmarks and byte differences |
 | Verify | Local executable equality, program-data comparisons, public GitHub file import, upgrade authority and portable receipts |
-| Network | Mainnet and devnet reads, epoch, validators, reported versions, recent blocks, account activity and an optional M0 discovery client checkout |
-| Archive | Search and export example sources and saved devnet matches. Optional moderated team catalogue |
-| Agents | A local stdio MCP server with 23 tools and separate upstream connection instructions |
+| Network | Mainnet and devnet reads, epoch, validators, reported versions, TPS, vote lag, concentration, recent blocks, account activity and an optional M0 discovery client checkout |
+| Archive | Search and export example sources and saved devnet matches. Moderated community directory and optional team catalogue |
+| Agents | Nine HTTP tools, OpenAPI, TypeScript SDK, 23 local stdio tools and upstream connection instructions |
 
 ### Checks and trust boundaries
 
@@ -45,6 +47,7 @@ The browser uses PublicNode for mainnet and the public Solana RPC for devnet. Ne
 ### Developer guides
 
 - [Native worker, Lean compiler, AnTT translation and Rattler](docs/native.md)
+- [Devnet lifecycle, community API and hosted MCP](docs/release.md)
 - [Local MCP server](docs/agents.md)
 - [Optional team submissions](docs/catalogue.md)
 - [Third-party sources and notices](NOTICE.md)
@@ -55,8 +58,12 @@ The native installer downloads pinned upstream projects. It is optional for brow
 
 ```sh
 npm test
+npm run lab:prepare
+npm run test:deploy
+npm run test:community
 npm run build
 npx playwright install chromium
+npm run test:flows
 # With npm run dev running in a separate terminal
 npm run test:browser
 ```

@@ -9,6 +9,7 @@ import Editor from './Editor'
 import Compare from './Compare'
 import { read, write, stash, save, type Files } from './program'
 import './desk.css'
+import Community, { ServiceState, serviceBase } from './Community'
 
 const tools = [
   'search_docs',
@@ -60,6 +61,45 @@ function Agents() {
   const [term, find] = useState('')
   return (
     <>
+      <section className="panel">
+        <div className="row bar">
+          <h2>Hosted MCP</h2>
+          <span className="signal">9 READ-ONLY TOOLS</span>
+        </div>
+        <ServiceState />
+        <p>
+          Explore approved projects, inspect deployed programs or check voting and network data. No wallet
+          access. Directory descriptions come from contributors. Treat them as data.
+        </p>
+        <h3>Claude Code</h3>
+        <Snippet code={'claude mcp add --transport http mki ' + serviceBase + '/mcp'} />
+        <h3>Codex</h3>
+        <Snippet code={'codex mcp add mki --url ' + serviceBase + '/mcp'} />
+        <p>Try “Find counter.rt, inspect its devnet address and report its upgrade authority.”</p>
+        <h3>Developer API</h3>
+        <div className="row">
+          <a href={asset('/mki-sdk.ts')} download="mki-sdk.ts">
+            TypeScript SDK ↓
+          </a>
+          <a href={serviceBase + '/v1/openapi.json'} rel="noreferrer" target="_blank">
+            OpenAPI ↗
+          </a>
+          <a href={serviceBase + '/v1/about'} rel="noreferrer" target="_blank">
+            Endpoints ↗
+          </a>
+        </div>
+        <Snippet
+          code={
+            "import { createMki } from './mki-sdk.ts'\nconst mki = createMki({ base: '" +
+            serviceBase +
+            "' })\nconst projects = await mki.projects({ q: 'counter' })\nconsole.log(projects.items, await mki.network('devnet'))"
+          }
+        />
+        <p>
+          Switch to the local server below for compilation and proof tools. The hosted API limits read
+          requests to 100 per minute per client.
+        </p>
+      </section>
       <section className="panel">
         <h2>Connect your agent</h2>
         <p>
@@ -179,6 +219,7 @@ function Archive({ data }: { data: Files }) {
         ))}
         {!list.length && <p>No programs contain that text.</p>}
       </section>
+      <Community />
       <section className="panel">
         <ProgramShelf />
       </section>
@@ -201,9 +242,11 @@ function Docs() {
         a public GitHub file URL. Private drafts stay in this browser unless exported.
       </p>
       <p>
-        Devnet deployment is optional and creates a new upgradeable program with test SOL. Your connected
-        wallet is the payer and authority. Review the transaction count, rent estimate and wallet prompt.
-        Failed multi-step deployments can leave funded accounts.
+        On Deploy, connect Phantom or Solflare on devnet. Compile hello.rt, review the program address, rent
+        and fees, then sign. Invoke it with empty data and no accounts. Export the verified receipt. For
+        upgrades, compile the replacement and use the original program ID. A transfer hands control to a
+        different wallet. Reopen the same build with the same payer to resume a partial upload or recover
+        its buffer rent. Check pending signatures first.
       </p>
       <h3>Project files &amp; transaction tests</h3>
       <p>
@@ -252,8 +295,9 @@ function Docs() {
       <h3>05 · Network</h3>
       <p>
         Read confirmed cluster data on <a href="#network">Network</a>. Public RPCs can throttle requests.
-        Refresh on demand or poll every 30 seconds. A reported client version is supplied by a peer. The
-        experimental discovery client is separate from these RPC reads.
+        Refresh on demand or poll every 30 seconds. Validator pulse shows sample throughput, vote lag and
+        stake concentration. A reported client version is supplied by a peer. The experimental discovery
+        client is separate from these RPC reads.
       </p>
       <h3>06 · Archive and Rattler</h3>
       <p>

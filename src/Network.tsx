@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Analytics } from './Community'
 type Vote = {
   votePubkey: string
   nodePubkey: string
@@ -10,7 +11,7 @@ type Vote = {
 type Peer = { pubkey: string; version: string | null }
 type Activity = { signature: string; slot: number; err: unknown }
 type Status = { epoch: number; slotIndex: number; slotsInEpoch: number; absoluteSlot: number }
-const pages = ['Overview', 'Validators', 'Clients', 'Blocks', 'Programs']
+const pages = ['Overview', 'Validators', 'Clients', 'Blocks', 'Programs', 'Validator pulse']
 export default function Network() {
   const [cluster, setCluster] = useState('mainnet-beta'),
     [tab, choose] = useState(0),
@@ -50,6 +51,7 @@ export default function Network() {
       return x.result
     }
     async function load() {
+      if (tab === 5) return true
       if (tab === 0) return rpc('getEpochInfo', [{ commitment: 'confirmed' }])
       if (tab === 1) {
         const r = await rpc('getVoteAccounts')
@@ -110,7 +112,9 @@ export default function Network() {
           Auto 30s · {auto ? 'on' : 'off'}
         </button>
         <small>
-          {time} · {cluster === 'mainnet-beta' ? 'PublicNode' : 'Solana devnet'}
+          {tab === 5
+            ? 'MKI snapshots'
+            : time + ' · ' + (cluster === 'mainnet-beta' ? 'PublicNode' : 'Solana devnet')}
         </small>
       </div>
       <div className="row tabs">
@@ -138,7 +142,9 @@ export default function Network() {
           <button disabled={!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(input)}>Read activity</button>
         </form>
       )}
-      {message ? (
+      {tab === 5 ? (
+        <Analytics cluster={cluster === 'devnet' ? 'devnet' : 'mainnet'} revision={tries} />
+      ) : message ? (
         <p role="alert">{message}</p>
       ) : !rows ? (
         <p role="status">Reading {cluster}…</p>

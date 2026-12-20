@@ -12,7 +12,7 @@ const server = http.createServer((req, res) => {
     'cache-control': 'no-store',
     'retry-after': '20',
   })
-  res.end(JSON.stringify({ version: '0.3.0', ready: false, stage, failed }))
+  res.end(JSON.stringify({ version: '0.5.0', ready: false, stage, failed }))
 })
 server.listen(Number(process.env.PORT || 8080), '0.0.0.0')
 const child = spawn('/bin/bash', ['install.sh'], {
@@ -38,6 +38,7 @@ child.on('close', async (code) => {
       process.setuid(1000)
     }
     process.env.MKI_HOSTED = '1'
+    process.env.MKI_DATA_DIR = '/opt/mki/community'
     process.env.LEAN_SYSROOT = '/srv/mki/lean-4.36.0'
     process.env.ANTT = existsSync('/srv/mki/antt-3237c14')
       ? '/srv/mki/antt-3237c14'

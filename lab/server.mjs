@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { ecosystem } from './ecosystem.mjs'
 import { parseClaim } from './models.mjs'
 const here = fileURLToPath(new URL('.', import.meta.url))
 const guard = process.env.MKI_GUARD || join(here, '.isolate')
@@ -16,6 +17,7 @@ const allowed = (
   process.env.MKI_ORIGINS || 'http://127.0.0.1:5173,http://localhost:5173,http://127.0.0.1:4173'
 ).split(',')
 if (!local && !existsSync(guard)) throw Error('Missing process guard')
+const directory = ecosystem()
 const max = 760000,
   buckets = new Map()
 let busy = 0
@@ -110,13 +112,16 @@ export async function handle(req, res) {
   }
   if (req.url === '/health' && req.method === 'GET')
     return finish(200, {
-      version: '0.3.0',
+      version: '0.5.0',
+      publicReads: directory.publicReads,
       ready: true,
       vm: '1.6.4',
       proofs: !!(process.env.LEAN_SYSROOT && process.env.ANTT),
       protected: !!key.length,
       isolation: existsSync(guard) ? 'network-denied child' : 'local child',
     })
+  if (req.url !== '/v1/check' && (req.url === '/mcp' || req.url?.startsWith('/v1/')))
+    return directory.route(req, res, finish, allowed)
   if (!allowed.includes(origin)) return finish(403, { error: 'Origin is not approved for this worker.' })
   if (req.url !== '/v1/check') return finish(404, { error: 'Unknown route' })
   if (req.method === 'OPTIONS') return finish(204, {})
