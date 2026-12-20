@@ -3,6 +3,8 @@ import { useState, useEffect } from 'react'
 import ProofStudio from './ProofStudio'
 import ProgramShelf from './ProgramShelf'
 import Network from './Network'
+import Lab from './Lab'
+import Workspace from './Workspace'
 import Editor from './Editor'
 import Compare from './Compare'
 import { read, write, stash, save, type Files } from './program'
@@ -203,6 +205,22 @@ function Docs() {
         wallet is the payer and authority. Review the transaction count, rent estimate and wallet prompt.
         Failed multi-step deployments can leave funded accounts.
       </p>
+      <h3>Project files &amp; transaction tests</h3>
+      <p>
+        Switch Compiler to Project files to open a repository or ZIP. Keep a copy with Export ZIP. Select
+        your entry point, then Build project. The active draft stays in this browser.
+      </p>
+      <p>
+        In Examples, compile rattler_counter.rt, rattler_vault.rt, rattler_escrow.rt, rattler_amm.rt or
+        rattler_multisig.rt. Open Test &amp; prove to see the matching suite. A failed transaction passes a
+        negative test only when the expected outcome occurs. Export Report JSON to keep the build manifest
+        and logs.
+      </p>
+      <p>
+        In Prover, select Custom proof for paired arithmetic statements. Railway requires the private
+        staging code. For local mode run npm run lab:prepare, load the native environment, then npm run lab.
+        No wallet is involved in VM tests.
+      </p>
       <h3>02 · Check a claim</h3>
       <p>
         In <a href="#prover">Prover</a>, compare the source for Fee conservation in Lean 4 and AnTT. Change
@@ -279,6 +297,35 @@ function Docs() {
     </section>
   )
 }
+function Switchboard({ data }: { data?: Files }) {
+  const [second, pick] = useState(false)
+  const options = data ? ['Examples', 'Project files'] : ['Proof library', 'Custom proof']
+  return (
+    <>
+      <div className="labNav">
+        {options.map((name, i) => (
+          <button key={name} aria-pressed={second === !!i} onClick={() => pick(!!i)}>
+            {name}
+          </button>
+        ))}
+        <small>{data ? 'Rattle 0.4.0 / LiteSVM' : 'Lean 4 / AnTT'}</small>
+      </div>
+      {data ? (
+        second ? (
+          <Workspace data={data} />
+        ) : (
+          <Editor data={data} />
+        )
+      ) : second ? (
+        <section className="panel">
+          <Lab />
+        </section>
+      ) : (
+        <ProofStudio />
+      )}
+    </>
+  )
+}
 export default function Desk({ id }: { id: string }) {
   const [files, set] = useState<Files>(),
     [error, fail] = useState(false)
@@ -292,7 +339,7 @@ export default function Desk({ id }: { id: string }) {
   return (
     <div className="desk">
       {id === 'prover' ? (
-        <ProofStudio />
+        <Switchboard key={id} />
       ) : id === 'docs' ? (
         <Docs />
       ) : id === 'agents' ? (
@@ -318,7 +365,7 @@ export default function Desk({ id }: { id: string }) {
           <Editor verify data={files} />
         </>
       ) : (
-        <Editor data={files} />
+        <Switchboard key={id} data={files} />
       )}
     </div>
   )

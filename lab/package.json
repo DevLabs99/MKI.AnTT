@@ -1,0 +1,15 @@
+{
+  "name": "mki-lab",
+  "private": true,
+  "type": "module",
+  "description": "MKI.AnTT program tests and proof workers",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node ../tests/lab.mjs"
+  },
+  "dependencies": {
+    "@solana/kit": "8.7.0",
+    "@solana/web3.js": "1.98.4",
+    "litesvm": "1.6.4"
+  }
+}

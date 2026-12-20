@@ -1,10 +1,14 @@
-# [MKI.AnTT]
+# [MKI.AnTT] · 0.3.0
 
 A darkroom for Solana development. Flick through seven photographs, compile a Rattle program, check a theorem and compare the build with bytes on devnet. The portable edition runs locally. The full source includes the Java worker, Rust modules, Lean 4 and AnTT examples, MCP server and optional team catalogue.
 
+## What changed
+
+Version 0.2 adds the project editor, pinned GitHub and ZIP snapshots, transaction simulation, compute measurements and account assertions. Version 0.3 pairs live Lean 4 and AnTT jobs with VM results for five supported program types. See the [transaction lab guide](docs/lab.md) for setup, test fixtures, evidence limits and release checks.
+
 ## Open the workbench
 
-Install Node 22.18 or newer and npm. Run the following commands in this directory.
+Use Node 24 and npm. Run the following commands in this directory.
 
 ```sh
 npm ci
@@ -24,8 +28,8 @@ Open [127.0.0.1:5173](http://127.0.0.1:5173). Use the arrow keys or drag a slide
 
 | Desk | Capabilities |
 | --- | --- |
-| Compiler | Rattle WASM 0.4.0 and historical 0.1.0, 18 examples, assembly, hex, IDL, generated clients, download and opt-in devnet deployment |
-| Prover | Four paired Lean and AnTT models, translated declarations rechecked with both AnTT kernels, two Lean SVM builds, binary certificates, checker output, optional native reruns |
+| Compiler | Rattle WASM 0.4.0 and historical 0.1.0, 18 examples, multi-file builds, GitHub and ZIP import, LiteSVM, IDL, generated clients, download and opt-in devnet deployment |
+| Prover | Custom arithmetic claims, five transaction suites, four paired library models, translated declarations rechecked with both AnTT kernels, two Lean SVM builds, binary certificates, checker output, optional native reruns |
 | Compare | Exact fee splits, a bounded Rust pool calculator, compiler benchmarks and byte differences |
 | Verify | Local executable equality, program-data comparisons, public GitHub file import, upgrade authority and portable receipts |
 | Network | Mainnet and devnet reads, epoch, validators, reported versions, recent blocks, account activity and an optional M0 discovery client checkout |
@@ -59,7 +63,7 @@ npm run test:browser
 
 Use `npm run test:rpc` for optional public RPC checks. Run `npm run test:inspect` with JDK 21. After native setup, run `npm run test:worker`, `npm run proofs`, then `npm run kit` to refresh the downloadable kit. For a complete browser regression with the native service and live data, run `TEST_WORKER=1 TEST_RPC=1 npm run test:browser`. The test opens the deployment panel without signing. Tests use temporary directories under .build.
 
-`npm run build` writes a static production site to dist. Deploy it at the domain root so the compiler, records and photo paths resolve. Serve over HTTPS or loopback for the browser digest API. The Java catalogue and proof worker are separate optional processes. The proof worker must remain on loopback.
+`npm run build` writes a static production site to dist. Deploy it at the domain root so the compiler, records and photo paths resolve. Serve over HTTPS or loopback for the browser digest API. The Java catalogue, Java proof worker and transaction lab are separate processes. The proof worker must remain on loopback.
 
 ## Source map
 

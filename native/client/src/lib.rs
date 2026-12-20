@@ -19,7 +19,10 @@ pub fn generate(bytes: &[u8]) -> Result<Value, String> {
     {
         return Err("Expected a program identifier".into());
     }
-    let entry = format!("examples/{name}.rt");
+    let entry = match input["filename"].as_str() {
+        Some(file) if !file.split('/').any(|p| p == ".." || p == "." || p.is_empty()) && file.ends_with(".rt") => format!("examples/{file}"),
+        _ => format!("examples/{name}.rt"),
+    };
     let source = input["source"].as_str().ok_or("Missing source")?;
     let mut read = |path: &str| input["lib"].get(path)?.as_str().map(String::from);
     let text = rattlec::idl_files(&entry, source, &mut read, name).map_err(|e| e.to_string())?;

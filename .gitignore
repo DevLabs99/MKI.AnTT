@@ -18,3 +18,4 @@ payer.json
 playwright-report/
 test-results/
 .catalogue/
+lab/.isolate

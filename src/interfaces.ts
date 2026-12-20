@@ -20,7 +20,7 @@ export async function makeInterfaces(
   address = '',
 ): Promise<InterfaceResult> {
   const name = filename.replace(/\.rt$/, '').replace(/[^A-Za-z0-9_]/g, '_')
-  const input = new TextEncoder().encode(JSON.stringify({ name, source, lib, address }))
+  const input = new TextEncoder().encode(JSON.stringify({ name, filename, source, lib, address }))
   const { instance } = await WebAssembly.instantiate(new Uint8Array(bytes), {})
   const w = instance.exports as unknown as ClientABI
   const offset = w.reserve_input(input.length)

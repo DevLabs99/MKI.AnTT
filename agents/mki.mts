@@ -496,7 +496,7 @@ async function dispatch(q: Rpc) {
         ? asked
         : '2025-06-18',
       capabilities: { tools: {} },
-      serverInfo: { name: 'mki-antt', version: '0.1.0' },
+      serverInfo: { name: 'mki-antt', version: '0.3.0' },
     })
   }
   if (q.method === 'ping') return reply({})

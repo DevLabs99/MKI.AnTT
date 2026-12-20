@@ -1,5 +1,6 @@
 export type Files = { lib: Record<string, string>; examples: Record<string, string> }
 export type Build = {
+  manifest?: { root: string; files: Record<string, string>; compilerHash: string; inputHash: string }
   so: Uint8Array
   asm: string
   ms: number

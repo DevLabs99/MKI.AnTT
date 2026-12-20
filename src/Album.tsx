@@ -16,7 +16,7 @@ import {
 } from 'lucide-react'
 const Desk = lazy(() => import('./Desk'))
 const frames = [
-  ['compiler', 'Compiler', 'Write Rattle and compile it to Solana bytecode.'],
+  ['compiler', 'Compiler', 'Build a project and test it in LiteSVM.'],
   ['prover', 'Prover', 'Check a claim in Lean 4 and recheck it in AnTT.'],
   ['compare', 'Compare', 'Test rounding choices and benchmark builds.'],
   ['verify', 'Verify', 'Match source to a file or a deployed program.'],
@@ -338,7 +338,7 @@ export default function Album() {
       )}
       <footer className="status">
         <span>
-          <i /> MKI.AnTT &nbsp; / &nbsp; 0.1.0
+          <i /> MKI.AnTT &nbsp; / &nbsp; 0.3.0
         </span>
         <span>{home ? '←  →  Browse     ↵  Open     1–7  Jump' : 'Esc  Album     ⌘ K  Switch'}</span>
         <span>Rattle + Lean 4 + AnTT</span>
