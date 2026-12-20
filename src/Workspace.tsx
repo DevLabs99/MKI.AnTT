@@ -10,7 +10,7 @@ import {
   textOf,
   validatePath,
   type Project,
-} from './workspace'
+} from './workspace.ts'
 import { compile, save, hexdump, type Build, type Files } from './program'
 import Lab from './Lab'
 import InterfacesPanel from './InterfacesPanel'
