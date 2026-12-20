@@ -1,9 +1,9 @@
 // Default is in-memory. A public run requires the explicit devnet-only opt-in.
 // The script never reads keys, wallet profiles or a configurable RPC endpoint.
-import { Connection, PublicKey, SystemProgram, Transaction, TransactionInstruction } from '@solana/web3.js'
+import { PublicKey, SystemProgram, Transaction, TransactionInstruction } from '@solana/web3.js'
 import { setTimeout as pause } from 'node:timers/promises'
 import assert from 'node:assert/strict'
-import { genesis, inspect, review, execute } from '../src/deployment.ts'
+import { genesis, inspect, review, execute, devnetConnection } from '../src/deployment.ts'
 import { key, cluster, compileTest, wallet } from './devnet-vm.mjs'
 
 const live = process.env.MKI_LIVE_DEVNET === '1'
@@ -11,12 +11,7 @@ const a = key(),
   b = key(),
   payer = a.publicKey,
   next = b.publicKey
-const rpc = live
-  ? new Connection('https://api.devnet.solana.com', {
-      commitment: 'confirmed',
-      disableRetryOnRateLimit: true,
-    })
-  : cluster(a)
+const rpc = live ? devnetConnection() : cluster(a)
 const original = await compileTest(),
   replacement = await compileTest('hello.rt', true)
 const form = { mode: 'deploy', hex: '', accounts: '', target: '', recipient: next.toBase58(), extra: 400 }
@@ -37,12 +32,17 @@ async function send(ins, k) {
   const { blockhash } = await rpc.getLatestBlockhash()
   const tx = new Transaction({ feePayer: k.publicKey, recentBlockhash: blockhash }).add(ins)
   tx.sign(k)
-  return confirmed(await rpc.sendRawTransaction(tx.serialize(), { skipPreflight: false, maxRetries: 3 }))
+  const signature = await rpc.sendRawTransaction(tx.serialize(), { skipPreflight: false, maxRetries: 3 })
+  if (live) console.log('Setup or cleanup', signature)
+  return confirmed(signature)
 }
 let journal
 async function run(mode, build) {
   const plan = await review(rpc, payer, build, { ...form, mode })
-  if (mode === 'deploy') form.target = plan.journal.target
+  if (mode === 'deploy') {
+    form.target = plan.journal.target
+    console.log('Test program', form.target)
+  }
   assert(plan.cost < 40_000_000)
   const result = await execute(
     rpc,
@@ -58,10 +58,14 @@ async function run(mode, build) {
   const signature = result.journal.txs.at(-1).signature
   console.log(mode, result.verified.observedSlot, signature)
   if (live && mode === 'invoke') {
-    const detail = await rpc.getTransaction(signature, {
-      commitment: 'confirmed',
-      maxSupportedTransactionVersion: 0,
-    })
+    let detail
+    for (let i = 0; i < 8 && !detail; i++) {
+      if (i) await pause(1200)
+      detail = await rpc.getTransaction(signature, {
+        commitment: 'confirmed',
+        maxSupportedTransactionVersion: 0,
+      })
+    }
     assert(
       detail?.meta?.logMessages?.some((line) =>
         line.includes(build === original ? 'hello from Rattle' : 'MKI after upgrade'),
@@ -73,8 +77,18 @@ async function run(mode, build) {
 await check()
 if (live) {
   console.log('Disposable devnet address', payer.toBase58())
-  const airdrop = await rpc.requestAirdrop(payer, 50_000_000)
-  await confirmed(airdrop)
+  // Public devnet no longer exposes requestAirdrop. Only this one-run public
+  // address is printed. Keep the process open while the faucet confirms.
+  console.log('Waiting for free test SOL on devnet. Never send mainnet funds.')
+  const { cost } = await review(rpc, payer, original, { ...form, mode: 'deploy' })
+  const minimum = cost + 3_000_000
+  console.log('Required devnet SOL', minimum / 1e9)
+  const deadline = Date.now() + 1800000
+  while ((await rpc.getBalance(payer)) < minimum) {
+    if (Date.now() >= deadline) throw Error('No devnet funding received in 30 minutes')
+    await pause(12000)
+  }
+  console.log('Devnet funding confirmed')
 }
 await send(SystemProgram.transfer({ fromPubkey: payer, toPubkey: next, lamports: 2_000_000 }), a)
 try {

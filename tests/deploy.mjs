@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { PublicKey } from '@solana/web3.js'
 import { key, wallet, compileTest, cluster } from './devnet-vm.mjs'
-import { inspect, review, execute } from '../src/deployment.ts'
+import { inspect, review, execute, pacedFetch } from '../src/deployment.ts'
 const a = key(),
   b = key(),
   first = wallet(a),
@@ -117,3 +117,56 @@ rpc.sendRawTransaction = network
 await run(await review(rpc, a.publicKey, hello, form, last))
 assert(last.txs.every((x) => x.state === 'confirmed'))
 console.log('Lost RPC reply reconciled. Wrong chain, wallet, digest and unsigned mutation rejected')
+
+// Check the request schedule without waiting on real timers or a remote RPC.
+let time = 0
+const clock = () => time
+const sleep = async (ms) => {
+  time += ms
+}
+const calls = []
+const transport = pacedFetch(
+  async (_url, options) => {
+    calls.push({ time, body: options.body })
+    if (calls.length === 1) return new Response('', { status: 429, headers: { 'retry-after': '8' } })
+    return new Response('ok')
+  },
+  sleep,
+  clock,
+)
+const options = {
+  method: 'POST',
+  body: JSON.stringify({ method: 'sendTransaction', params: ['unchanged'] }),
+}
+assert.equal((await transport('https://devnet.invalid', options)).status, 200)
+assert.equal(calls.length, 2)
+assert.equal(calls[1].body, calls[0].body)
+assert.equal(calls[1].time, 8000)
+await Promise.all([1, 2, 3].map(() => transport('https://devnet.invalid', options)))
+assert.deepEqual(
+  calls.slice(2).map((c) => c.time),
+  [8375, 8750, 9125],
+)
+let tries = 0
+const rejected = pacedFetch(
+  async () => {
+    tries++
+    return new Response(null, { status: 429 })
+  },
+  sleep,
+  clock,
+)
+assert.equal((await rejected('https://devnet.invalid', options)).status, 429)
+assert.equal(tries, 5)
+let ambiguous = 0
+const interrupted = pacedFetch(
+  async () => {
+    ambiguous++
+    throw Error('connection closed')
+  },
+  sleep,
+  clock,
+)
+await assert.rejects(interrupted('https://devnet.invalid', options), /connection closed/)
+assert.equal(ambiguous, 1)
+console.log('RPC spacing, Retry-After, identical payloads, retry bounds and ambiguous sends passed.')

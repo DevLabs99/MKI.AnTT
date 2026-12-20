@@ -7,7 +7,7 @@ import {
   SystemProgram,
   SYSVAR_CLOCK_PUBKEY,
   SYSVAR_RENT_PUBKEY,
-  type Connection,
+  Connection,
   type AccountMeta,
 } from '@solana/web3.js'
 
@@ -78,6 +78,49 @@ const u64 = (n: number) => {
 const ix = (tag: number, keys: AccountMeta[], ...data: Buffer[]) =>
   new TransactionInstruction({ programId: loader, keys, data: Buffer.concat([u32(tag), ...data]) })
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+// Pace all requests on the same connection, including concurrent rent quotes.
+// An explicit 429 can only replay the identical RPC payload. A transport
+// failure after a send still goes through the journal for reconciliation.
+export function pacedFetch(
+  send: typeof fetch = globalThis.fetch.bind(globalThis),
+  sleep: (ms: number) => Promise<unknown> = wait,
+  now: () => number = Date.now,
+): typeof fetch {
+  let next = 0
+  let turn = Promise.resolve()
+  return async (url, options) => {
+    for (let attempt = 0; ; attempt++) {
+      const ready = turn.then(async () => {
+        const delay = next - now()
+        if (delay > 0) await sleep(delay)
+        next = now() + 375
+      })
+      turn = ready.catch(() => {})
+      await ready
+      const timeout = AbortSignal.timeout(20000)
+      const response = await send(url, {
+        ...options,
+        redirect: 'error',
+        signal: options?.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
+      })
+      if (response.status !== 429 || attempt >= 4) return response
+      const retry = response.headers.get('retry-after')
+      const requested =
+        retry && /^\d+$/.test(retry) ? Number(retry) * 1000 : Date.parse(retry || '') - now()
+      if (requested > 30000) return response
+      next = Math.max(next, now() + Math.max(requested || 0, 2000 * 2 ** attempt))
+      await response.body?.cancel()
+    }
+  }
+}
+export function devnetConnection() {
+  return new Connection('https://api.devnet.solana.com', {
+    commitment: 'confirmed',
+    fetch: pacedFetch(),
+    disableRetryOnRateLimit: true,
+  })
+}
 const digest = async (bytes: Uint8Array) =>
   Buffer.from(await crypto.subtle.digest('SHA-256', new Uint8Array(bytes))).toString('hex')
 const signer = (wallet: Wallet, payer: string) => {

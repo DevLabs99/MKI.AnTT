@@ -100,3 +100,11 @@ console.log(await mki.validators({ status: 'delinquent', limit: 5 }))
 | npm run test:clients | Installed Claude Code and Codex CLIs in temporary profiles, no model requests |
 
 The last two tests start an isolated local HTTP server by default. Set TEST_ENDPOINT to a configured service origin for read-only remote integration tests. Wallet adapter tests use ephemeral keys. They do not exercise the browser extension approval screens or submit public transactions.
+
+### Disposable devnet run
+
+Run `node tests/lifecycle.mjs` for the in-memory rehearsal. Only `MKI_LIVE_DEVNET=1 node tests/lifecycle.mjs` sends public devnet transactions. This command prints a new disposable public address and estimates the minimum balance. Request free test SOL for that address from the [Solana faucet](https://faucet.solana.com/) while the command is running. Never send mainnet funds. The live test waits up to 30 minutes and never loads an existing wallet.
+
+The test deploys a small program, checks its output, upgrades it, rechecks the new output, transfers authority, tests the former authority and attempts to close the temporary ProgramData account. The two keypairs exist only in memory. Any remaining test SOL is inaccessible after exit. A stopped process may leave open accounts. Inspect the printed devnet signatures if the run is interrupted.
+
+The browser and live test share a paced RPC connection. A rate-limited request waits for the server's Retry-After period or uses bounded exponential backoff. The same serialized request is retried. An ambiguous transport error leaves the transaction in the journal for reconciliation.

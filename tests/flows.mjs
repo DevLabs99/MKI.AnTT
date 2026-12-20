@@ -74,7 +74,7 @@ try {
   p = await browser.newPage({ viewport: { width: 1440, height: 960 } })
   const errors = []
   p.on('pageerror', (e) => errors.push(e.message))
-  p.setDefaultTimeout(9000)
+  p.setDefaultTimeout(30000)
   await p.addInitScript(
     ({ keys }) => {
       const wallet = (i, batch) => {

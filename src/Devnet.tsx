@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Connection, PublicKey } from '@solana/web3.js'
+import { PublicKey } from '@solana/web3.js'
 import { read, write, save, type Build } from './program'
 import {
+  devnetConnection,
   execute,
   inspect,
   review,
@@ -13,10 +14,7 @@ import {
   type Wallet,
 } from './deployment'
 import './release.css'
-const rpc = new Connection('https://api.devnet.solana.com', {
-  commitment: 'confirmed',
-  disableRetryOnRateLimit: true,
-})
+const rpc = devnetConnection()
 const modes: Record<Exclude<Mode, 'close'>, string> = {
   deploy: 'Deploy new',
   upgrade: 'Upgrade',
