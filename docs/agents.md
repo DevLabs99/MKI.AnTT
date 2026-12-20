@@ -1,0 +1,30 @@
+# Local MCP server
+
+Install dependencies from the root with `npm ci`. Use Node 22.18+ and configure a stdio server. For a standalone tools kit without the app manifest, use the included manifest and lockfile. Replace the absolute path below with the extracted folder. Keep credentials out of the configuration.
+
+```json
+{
+  "mcpServers": {
+    "mki-antt": {
+      "command": "node",
+      "args": ["/absolute/path/to/MKI-AnTT/agents/mki.mts"]
+    }
+  }
+}
+```
+
+```sh
+claude mcp add --transport stdio mki-antt -- node "$PWD/agents/mki.mts"
+codex mcp add mki-antt -- node "$PWD/agents/mki.mts"
+```
+
+| Area | Calls |
+| --- | --- |
+| Documentation | search_docs, read_doc, search_explore, get_example |
+| Rattle | compile_rattle, generate_client, compare_programs |
+| Evidence | inspect_proofs, prove_lean, check_antt, translate_proof, compile_lean |
+| Network | get_cluster_status, get_validator, get_client_mix, get_recent_blocks, get_program_activity, inspect_program, verify_program |
+
+Start with get_example and compile_rattle using name `rattler_escrow.rt`. generate_client returns the TypeScript client and IDL. For verification use cluster `devnet`, program address, name and actual source. Inspect both the current match and matchedCompiler fields, since some deployments use 0.1.0. RPCs see the program address and your network address. Compilation remains local.
+
+Proof tools default to stored, hash-matched results. Use a bundled key such as `Fee` and rerun true to start a native check after following the native guide. Native commands accept the built-in sources only through MCP. A broken setup reports a tool error. The agent server has no signing, deployment or wallet methods.

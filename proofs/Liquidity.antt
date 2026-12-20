@@ -1,0 +1,5 @@
+-- The reserve product cannot fall on a two-sided deposit.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌≤◌
+
+pub productBound : (x y a b : ℕ) → x * y ≤ (x + a) * (y + b)
+productBound x y a b = omega

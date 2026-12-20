@@ -1,0 +1,204 @@
+{
+  "format": 1,
+  "generated": "2026-12-20T09:43:42.703Z",
+  "versions": {
+    "lean": "4.36.0",
+    "bridgeLean": "4.35.0",
+    "antt": "3237c1496bb7566637d2bacf51c67d8c984d4e56",
+    "leanSvm": "a35d0e97a56f936c8ea89a77ed597cb1fc9e4d4c"
+  },
+  "records": [
+    {
+      "key": "Fee",
+      "title": "Fee conservation",
+      "symbol": "feeConserved",
+      "statement": "After a bounded creator payout, the treasury gets the remainder. Their shares sum exactly to the original fee. This leaves the choice of rounding open.",
+      "lean": {
+        "ok": true,
+        "task": "lean",
+        "sourceHash": "34e904cf51bdb468c448eb36e4f58fe1384eca612ff089bd9743a01161999471",
+        "log": "'feeConserved' depends on axioms: [propext]",
+        "binary": "",
+        "binaryHash": "",
+        "certificate": "",
+        "certificateHash": "",
+        "elapsedMs": 454,
+        "source": "-- One split in natural base units. The remainder belongs to the treasury.\ntheorem feeConserved (total creator : Nat) (cap : creator ≤ total) :\n    total - creator + creator = total :=\n  Nat.sub_add_cancel cap\n#print axioms feeConserved\n"
+      },
+      "antt": {
+        "ok": true,
+        "task": "antt",
+        "sourceHash": "085fd323368f69d6570915db6087e65512af705dabb1367c5eaeddfee5017f98",
+        "log": "src/Lib.antt: 1 declaration(s) admitted, 0 rejected, 0 with holes\nantt-project.json: library `mki`: 1 module(s), 1 declaration(s) admitted, 0 not, with 17 module(s) of its dependencies (17 elaborated); native code enabled (nat: \"native-extensions\" in the project file): it answered in the checks of 459 kernel item(s) of this library or of what it reaches\nantt-project.json: 1 library checked together: 1 module(s), 1 declaration(s) admitted, 0 not, in 1.14 s",
+        "binary": "",
+        "binaryHash": "",
+        "certificate": "",
+        "certificateHash": "",
+        "elapsedMs": 1174,
+        "source": "-- One split in natural base units. The remainder belongs to the treasury.\nfrom Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌≤◌\nfrom std.Path use ◌≡◌\nfrom native.Nat use sub-add_cancel\n\npub feeConserved : (total creator : ℕ) → creator ≤ total →\n  total - creator + creator ≡ total\nfeeConserved total creator cap = sub-add_cancel cap\n"
+      },
+      "bridge": {
+        "ok": true,
+        "task": "translate",
+        "sourceHash": "34e904cf51bdb468c448eb36e4f58fe1384eca612ff089bd9743a01161999471",
+        "log": "Checking Lean declaration feeConserved\n'feeConserved' depends on axioms: [propext]\n654 modules, 66020 constants\n623 constants, 45120 nodes, 0 uses of a constant from a later module\n654 modules, 65973 constants\n569 constants, 35761 nodes, 0 uses of a constant from a later module\n583 items to translate (0.0 s)\n583 items, 281 unfold everywhere (281 because Lean doesn't mark them irreducible) (0.1 s)\n587 items, 283 unfold everywhere (283 because Lean doesn't mark them irreducible) (0.1 s)\n587 items, 283 unfold everywhere (283 because Lean doesn't mark them irreducible) (0.1 s)\nterms translated (0.1 s)\n3 declarations lose 3 unused codes (0.1 s)\n482 declarations, 66 needed (0.1 s)\ntr: 0 auxiliary proofs replace their one call\n0 closed terms repeat, 0 get names (0.1 s)\ntext made (0.1 s)\ntr: 587 items, 0 MB, drafts for 134 of 371 declarations with a source range, failures by kind {} (see fail.tsv), 0.1 s; slowest _private.Init.Prelude.0.Nat.succ_le_succ.match_1_7 0.0 s, _private.Init.Prelude.0.Nat.ble_eq_true_of_le.match_1_7 0.0 s, _private.Init.Data.Nat.Div.Basic.0.Nat.div.go.fuel_congr._f 0.0 s, _private.Init.Prelude.0.Nat.le_trans.match_1_10 0.0 s, _private.Init.Data.Nat.Div.Basic.0.Nat.div.go.fuel_congr 0.0 s\n[0 s] 66 declarations in 4 modules\n[2 s] 4 modules, 0 MB, 2 s: 0 refused\n[2 s] 66 of 66 declarations are kept; 0 weren't translated or were refused, and 0 more use those ([bridge]/left-out.tsv)\n[3 s] antt report [bridge]/tree, over this run's cache: exit status 0\n[4 s] antt-core, the check with no elaborator, ended with exit status 0\n\n-- eps_exists\n\"ml.Base.Choice.eps_exists\" {ℓ} : \"Prim.∥◌∥₁\" {ℓ + 1} (\"ml.Base.Choice.Eps\" {ℓ})\n-- it rests on 256 other items; items that took an answer from native code: 0; axioms: \"Prim.Axiom.lem\", \"Prim.Axiom.ac\"\n\n-- feeConserved\n\"ml.Model.fee_conserved\" : (total : \"Prim.Native.Nat.ℕ\") → (creator : \"Prim.Native.Nat.ℕ\") → \"ml.Base.Notation.◌≤◌\" {0} \"Prim.Native.Nat.ℕ\" \"ml.Init.Prelude.inst_le_nat\" creator total → \"std.Path.◌≡◌\" {0} \"Prim.Native.Nat.ℕ\" (\"ml.Base.Nat.Nat-add\" (\"ml.Base.Nat.Nat-sub\" total creator) creator) total\n-- it rests on 519 other items; items that took an answer from native code: 88; axioms: \"Prim.Axiom.lem\"\n\nPASSED: 66 of 66 declarations; each kernel checked 4433 items. The axioms and statements, with all that they mention, are in [bridge]/statements",
+        "binary": "",
+        "binaryHash": "",
+        "elapsedMs": 23288
+      }
+    },
+    {
+      "key": "Budget",
+      "title": "Agent budget",
+      "symbol": "budgetBound",
+      "statement": "Given a valid prior balance and a fill within the remaining limit, the resulting total stays within the cap. This claim covers one transition.",
+      "lean": {
+        "ok": true,
+        "task": "lean",
+        "sourceHash": "1dd253560dcb474dcad9ef810f58ebd09d5de09e0e77d1ed4112888e153e4ccd",
+        "log": "'budgetBound' depends on axioms: [propext, Quot.sound]",
+        "binary": "",
+        "binaryHash": "",
+        "certificate": "",
+        "certificateHash": "",
+        "elapsedMs": 424,
+        "source": "-- Fill sizes and budget are all denominated in one token.\ntheorem budgetBound (spent fill cap : Nat) (ok : fill ≤ cap - spent)\n    (old : spent ≤ cap) : spent + fill ≤ cap := by\n  omega\n#print axioms budgetBound\n"
+      },
+      "antt": {
+        "ok": true,
+        "task": "antt",
+        "sourceHash": "91fee806f0ed51e07aa770bf0747a7044daa5e714150b5ec542657e8d968d91a",
+        "log": "src/Lib.antt: 1 declaration(s) admitted, 0 rejected, 0 with holes\nantt-project.json: library `mki`: 1 module(s), 1 declaration(s) admitted, 0 not; native code enabled (nat: \"native-extensions\" in the project file): it answered in the checks of 2 kernel item(s) of this library or of what it reaches\nantt-project.json: 1 library checked together: 1 module(s), 1 declaration(s) admitted, 0 not, in 0.18 s",
+        "binary": "",
+        "binaryHash": "",
+        "certificate": "",
+        "certificateHash": "",
+        "elapsedMs": 209,
+        "source": "-- Fill sizes and budget are all denominated in one token.\nfrom Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌≤◌\n\npub budgetBound : (spent fill cap : ℕ) → fill ≤ cap - spent →\n  spent ≤ cap → spent + fill ≤ cap\nbudgetBound spent fill cap ok old = omega (ok, old)\n"
+      },
+      "bridge": {
+        "ok": true,
+        "task": "translate",
+        "sourceHash": "1dd253560dcb474dcad9ef810f58ebd09d5de09e0e77d1ed4112888e153e4ccd",
+        "log": "Checking Lean declaration budgetBound\n'budgetBound' depends on axioms: [propext, Quot.sound]\n654 modules, 66020 constants\n623 constants, 45120 nodes, 0 uses of a constant from a later module\n654 modules, 65974 constants\n1495 constants, 157926 nodes, 0 uses of a constant from a later module\n1516 items to translate (0.0 s)\n1516 items, 621 unfold everywhere (621 because Lean doesn't mark them irreducible) (0.1 s)\n1520 items, 623 unfold everywhere (623 because Lean doesn't mark them irreducible) (0.3 s)\n1520 items, 623 unfold everywhere (623 because Lean doesn't mark them irreducible) (0.3 s)\nterms translated (0.3 s)\n26 declarations lose 36 unused codes (0.3 s)\n1384 declarations, 1105 needed (0.3 s)\ntr: 15 auxiliary proofs replace their one call\n0 closed terms repeat, 0 get names (0.3 s)\ntext made (0.3 s)\ntr: 1520 items, 1 MB, drafts for 930 of 1032 declarations with a source range, failures by kind {} (see fail.tsv), 0.3 s; slowest Lean.Omega.Constraint.combine_sat 0.0 s, Lean.Omega.Constraint.add_sat 0.0 s, Lean.Omega.Constraint.scale_sat 0.0 s, budgetBound._proof_1_1 0.0 s, Lean.Omega.IntList.dot_set_left 0.0 s\n[0 s] 1090 declarations in 28 modules\n[4 s] 28 modules, 1 MB, 4 s: 0 refused\n[4 s] 1090 of 1090 declarations are kept; 0 weren't translated or were refused, and 0 more use those ([bridge]/left-out.tsv)\n[4 s] antt report [bridge]/tree, over this run's cache: exit status 0\n[5 s] antt-core, the check with no elaborator, ended with exit status 0\n\n-- eps_exists\n\"ml.Base.Choice.eps_exists\" {ℓ} : \"Prim.∥◌∥₁\" {ℓ + 1} (\"ml.Base.Choice.Eps\" {ℓ})\n-- it rests on 256 other items; items that took an answer from native code: 0; axioms: \"Prim.Axiom.lem\", \"Prim.Axiom.ac\"\n\n-- budgetBound\n\"ml.Model.budget_bound\" : (spent : \"Prim.Native.Nat.ℕ\") → (fill : \"Prim.Native.Nat.ℕ\") → (cap' : \"Prim.Native.Nat.ℕ\") → \"ml.Base.Notation.◌≤◌\" {0} \"Prim.Native.Nat.ℕ\" \"ml.Init.Prelude.inst_le_nat\" fill (\"ml.Base.Nat.Nat-sub\" cap' spent) → \"ml.Base.Notation.◌≤◌\" {0} \"Prim.Native.Nat.ℕ\" \"ml.Init.Prelude.inst_le_nat\" spent cap' → \"ml.Base.Notation.◌≤◌\" {0} \"Prim.Native.Nat.ℕ\" \"ml.Init.Prelude.inst_le_nat\" (\"ml.Base.Nat.Nat-add\" spent fill) cap'\n-- it rests on 3039 other items; items that took an answer from native code: 966; axioms: \"Prim.Axiom.lem\"\n\nPASSED: 1090 of 1090 declarations; each kernel checked 5552 items. The axioms and statements, with all that they mention, are in [bridge]/statements",
+        "binary": "",
+        "binaryHash": "",
+        "elapsedMs": 15289
+      }
+    },
+    {
+      "key": "Liquidity",
+      "title": "Reserve product",
+      "symbol": "productBound",
+      "statement": "After adding non-negative quantities to both reserves, the product cannot decrease. This models a deposit and makes no claim about swaps.",
+      "lean": {
+        "ok": true,
+        "task": "lean",
+        "sourceHash": "310a0f43d9b815d9056bb3dce88c1c18dd1387c3e9fcde415a4b81b9ae90d85c",
+        "log": "'productBound' does not depend on any axioms",
+        "binary": "",
+        "binaryHash": "",
+        "certificate": "",
+        "certificateHash": "",
+        "elapsedMs": 254,
+        "source": "-- If the input and output reserves both increase, so does their product.\n-- This models a two-sided deposit, not a swap or actual token transfer.\ntheorem productBound (x y a b : Nat) : x * y ≤ (x + a) * (y + b) :=\n  Nat.mul_le_mul (Nat.le_add_right x a) (Nat.le_add_right y b)\n#print axioms productBound\n"
+      },
+      "antt": {
+        "ok": true,
+        "task": "antt",
+        "sourceHash": "09beeed751685a0b7f6e8752205873f1a138e35aaae43799eab017da4d0409e0",
+        "log": "src/Lib.antt: 1 declaration(s) admitted, 0 rejected, 0 with holes\nantt-project.json: library `mki`: 1 module(s), 1 declaration(s) admitted, 0 not; native code enabled (nat: \"native-extensions\" in the project file): it answered in the checks of 2 kernel item(s) of this library or of what it reaches\nantt-project.json: 1 library checked together: 1 module(s), 1 declaration(s) admitted, 0 not, in 0.21 s",
+        "binary": "",
+        "binaryHash": "",
+        "certificate": "",
+        "certificateHash": "",
+        "elapsedMs": 249,
+        "source": "-- The reserve product cannot fall on a two-sided deposit.\nfrom Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌≤◌\n\npub productBound : (x y a b : ℕ) → x * y ≤ (x + a) * (y + b)\nproductBound x y a b = omega\n"
+      },
+      "bridge": {
+        "ok": true,
+        "task": "translate",
+        "sourceHash": "310a0f43d9b815d9056bb3dce88c1c18dd1387c3e9fcde415a4b81b9ae90d85c",
+        "log": "Checking Lean declaration productBound\n'productBound' does not depend on any axioms\n654 modules, 66020 constants\n623 constants, 45120 nodes, 0 uses of a constant from a later module\n654 modules, 65973 constants\n584 constants, 37706 nodes, 0 uses of a constant from a later module\n598 items to translate (0.0 s)\n598 items, 286 unfold everywhere (286 because Lean doesn't mark them irreducible) (0.0 s)\n602 items, 288 unfold everywhere (288 because Lean doesn't mark them irreducible) (0.1 s)\n602 items, 288 unfold everywhere (288 because Lean doesn't mark them irreducible) (0.1 s)\nterms translated (0.1 s)\n3 declarations lose 3 unused codes (0.1 s)\n497 declarations, 69 needed (0.1 s)\ntr: 0 auxiliary proofs replace their one call\n0 closed terms repeat, 0 get names (0.1 s)\ntext made (0.1 s)\ntr: 602 items, 0 MB, drafts for 135 of 381 declarations with a source range, failures by kind {} (see fail.tsv), 0.1 s; slowest _private.Init.Data.Nat.Div.Basic.0.Nat.div.go.fuel_congr._f 0.0 s, _private.Init.Prelude.0.Nat.succ_le_succ.match_1_7 0.0 s, _private.Init.Prelude.0.Nat.ble_eq_true_of_le.match_1_7 0.0 s, _private.Init.Prelude.0.Nat.le_trans.match_1_10 0.0 s, Nat.le.dest._f 0.0 s\n[0 s] 69 declarations in 3 modules\n[2 s] 3 modules, 0 MB, 2 s: 0 refused\n[2 s] 69 of 69 declarations are kept; 0 weren't translated or were refused, and 0 more use those ([bridge]/left-out.tsv)\n[3 s] antt report [bridge]/tree, over this run's cache: exit status 0\n[4 s] antt-core, the check with no elaborator, ended with exit status 0\n\n-- eps_exists\n\"ml.Base.Choice.eps_exists\" {ℓ} : \"Prim.∥◌∥₁\" {ℓ + 1} (\"ml.Base.Choice.Eps\" {ℓ})\n-- it rests on 256 other items; items that took an answer from native code: 0; axioms: \"Prim.Axiom.lem\", \"Prim.Axiom.ac\"\n\n-- productBound\n\"ml.Model.product_bound\" : (x : \"Prim.Native.Nat.ℕ\") → (y : \"Prim.Native.Nat.ℕ\") → (a : \"Prim.Native.Nat.ℕ\") → (b : \"Prim.Native.Nat.ℕ\") → \"ml.Base.Notation.◌≤◌\" {0} \"Prim.Native.Nat.ℕ\" \"ml.Init.Prelude.inst_le_nat\" (\"ml.Base.Nat.Nat-mul\" x y) (\"ml.Base.Nat.Nat-mul\" (\"ml.Base.Nat.Nat-add\" x a) (\"ml.Base.Nat.Nat-add\" y b))\n-- it rests on 498 other items; items that took an answer from native code: 88; axioms: \"Prim.Axiom.lem\"\n\nPASSED: 69 of 69 declarations; each kernel checked 4436 items. The axioms and statements, with all that they mention, are in [bridge]/statements",
+        "binary": "",
+        "binaryHash": "",
+        "elapsedMs": 11714
+      }
+    },
+    {
+      "key": "Escrow",
+      "title": "Time lock",
+      "symbol": "lockBound",
+      "statement": "A release at or after the starting slot plus a non-negative delay cannot precede the starting slot.",
+      "lean": {
+        "ok": true,
+        "task": "lean",
+        "sourceHash": "b96814a609f3ca8d5ad54a891d7400322c3d5c29095edbba8855c759edcb45cb",
+        "log": "'lockBound' does not depend on any axioms",
+        "binary": "",
+        "binaryHash": "",
+        "certificate": "",
+        "certificateHash": "",
+        "elapsedMs": 342,
+        "source": "-- A claim can only be approved once both release slots have passed.\ntheorem lockBound (start delay now : Nat) (ready : start + delay ≤ now) :\n    start ≤ now :=\n  Nat.le_trans (Nat.le_add_right start delay) ready\n#print axioms lockBound\n"
+      },
+      "antt": {
+        "ok": true,
+        "task": "antt",
+        "sourceHash": "993061f418cbb95b5be290a7a69f009c232e4b18b94ff270019dd31bb63a06f5",
+        "log": "src/Lib.antt: 1 declaration(s) admitted, 0 rejected, 0 with holes\nantt-project.json: library `mki`: 1 module(s), 1 declaration(s) admitted, 0 not; native code enabled (nat: \"native-extensions\" in the project file): it answered in the checks of 2 kernel item(s) of this library or of what it reaches\nantt-project.json: 1 library checked together: 1 module(s), 1 declaration(s) admitted, 0 not, in 0.49 s",
+        "binary": "",
+        "binaryHash": "",
+        "certificate": "",
+        "certificateHash": "",
+        "elapsedMs": 528,
+        "source": "-- A claim can only be approved once both release slots have passed.\nfrom Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌\n\npub lockBound : (start delay now : ℕ) → start + delay ≤ now → start ≤ now\nlockBound start delay now ready = omega ready\n"
+      },
+      "bridge": {
+        "ok": true,
+        "task": "translate",
+        "sourceHash": "b96814a609f3ca8d5ad54a891d7400322c3d5c29095edbba8855c759edcb45cb",
+        "log": "Checking Lean declaration lockBound\n'lockBound' does not depend on any axioms\n654 modules, 66020 constants\n623 constants, 45120 nodes, 0 uses of a constant from a later module\n654 modules, 65973 constants\n569 constants, 35770 nodes, 0 uses of a constant from a later module\n583 items to translate (0.0 s)\n583 items, 281 unfold everywhere (281 because Lean doesn't mark them irreducible) (0.0 s)\n587 items, 283 unfold everywhere (283 because Lean doesn't mark them irreducible) (0.1 s)\n587 items, 283 unfold everywhere (283 because Lean doesn't mark them irreducible) (0.1 s)\nterms translated (0.1 s)\n3 declarations lose 3 unused codes (0.1 s)\n482 declarations, 33 needed (0.1 s)\ntr: 0 auxiliary proofs replace their one call\n0 closed terms repeat, 0 get names (0.1 s)\ntext made (0.1 s)\ntr: 587 items, 0 MB, drafts for 112 of 371 declarations with a source range, failures by kind {} (see fail.tsv), 0.1 s; slowest _private.Init.Data.Nat.Div.Basic.0.Nat.div.go.fuel_congr._f 0.0 s, _private.Init.Prelude.0.Nat.le_trans.match_1_10 0.0 s, List.flatten.match_1 0.0 s, Nat.le.below 0.0 s, Nat.div_le_self 0.0 s\n[0 s] 33 declarations in 3 modules\n[2 s] 3 modules, 0 MB, 2 s: 0 refused\n[2 s] 33 of 33 declarations are kept; 0 weren't translated or were refused, and 0 more use those ([bridge]/left-out.tsv)\n[3 s] antt report [bridge]/tree, over this run's cache: exit status 0\n[3 s] antt-core, the check with no elaborator, ended with exit status 0\n\n-- eps_exists\n\"ml.Base.Choice.eps_exists\" {ℓ} : \"Prim.∥◌∥₁\" {ℓ + 1} (\"ml.Base.Choice.Eps\" {ℓ})\n-- it rests on 256 other items; items that took an answer from native code: 0; axioms: \"Prim.Axiom.lem\", \"Prim.Axiom.ac\"\n\n-- lockBound\n\"ml.Model.lock_bound\" : (start : \"Prim.Native.Nat.ℕ\") → (delay : \"Prim.Native.Nat.ℕ\") → (now : \"Prim.Native.Nat.ℕ\") → \"ml.Base.Notation.◌≤◌\" {0} \"Prim.Native.Nat.ℕ\" \"ml.Init.Prelude.inst_le_nat\" (\"ml.Base.Nat.Nat-add\" start delay) now → \"ml.Base.Notation.◌≤◌\" {0} \"Prim.Native.Nat.ℕ\" \"ml.Init.Prelude.inst_le_nat\" start now\n-- it rests on 406 other items; items that took an answer from native code: 50; axioms: \"Prim.Axiom.lem\"\n\nPASSED: 33 of 33 declarations; each kernel checked 4399 items. The axioms and statements, with all that they mention, are in [bridge]/statements",
+        "binary": "",
+        "binaryHash": "",
+        "elapsedMs": 11999
+      }
+    },
+    {
+      "key": "Noop",
+      "title": "Lean SVM · Noop",
+      "symbol": "Examples.Noop.entrypoint",
+      "statement": "A minimal Lean program which returns success and leaves VM state unchanged in the source model.",
+      "lean": {
+        "ok": true,
+        "task": "compile",
+        "sourceHash": "0a4ad3c60083fc3a5657b7f5b77cd2210c15511298cfd133112c9c277bf7911d",
+        "log": "[lean-svm] Compiled Examples.Noop.entrypoint (sBPF v3)\n  instructions : 2 (helpers: 0)\n  .text size   : 16 bytes\n  .rodata size : 0 bytes\n  stack frame  : 0 bytes (spills: 0)\n  heap alloc   : 0 bytes (zero-allocation)\n  ELF .so size : 352 bytes\n  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)\n  translation  : CERTIFIED (validateLowerProgramABI = true)\n  lower cert   : CERTIFIED (certifyLoweredProg = true)\n  opt cert     : CERTIFIED (validateOptProgram = true, 0 verified pass steps)\n  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 352 B, 0 unverified peephole rewrites)\n  output       : output.so\nFrame layout passed (depth 0, output.so).\nSyscall-free IR = true. Full replay was not checked.\n[lean-svm] Compiled Examples.Noop.entrypoint (sBPF v3)\n  instructions : 2 (helpers: 0)\n  .text size   : 16 bytes\n  .rodata size : 0 bytes\n  stack frame  : 0 bytes (spills: 0)\n  heap alloc   : 0 bytes (zero-allocation)\n  ELF .so size : 352 bytes\n  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)\n  translation  : CERTIFIED (validateLowerProgramABI = true)\n  lower cert   : CERTIFIED (certifyLoweredProg = true)\n  opt cert     : CERTIFIED (validateOptProgram = true, 0 verified pass steps)\n  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 352 B, 0 unverified peephole rewrites)\nELF64 sBPF v3 · 1 loadable segments · 16 code bytes · entry 0x100000000",
+        "binary": "f0VMRgIBAQAAAAAAAAAAAAMA9wABAAAAAAAAAAEAAABAAAAAAAAAAKAAAAAAAAAAAwAAAEAAOAABAEAAAwACAAEAAAABAAAAeAAAAAAAAAAAAAAAAQAAAAAAAAABAAAAEAAAAAAAAAAQAAAAAAAAAAgAAAAAAAAAtwAAAAAAAACVAAAAAAAAAAAudGV4dAAuc2hzdHJ0YWIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAQAAAAYAAAAAAAAAAAAAAAEAAAB4AAAAAAAAABAAAAAAAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAABwAAAAMAAAAAAAAAAAAAAAAAAAAAAAAAiAAAAAAAAAARAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAA==",
+        "binaryHash": "f513564e52df555cfdace9173451cb44471d54972c413fc4f4845d92ea2b9230",
+        "certificate": "TFNWTUFSVAMBAQABAQEBAQFMU1ZNQ0VSVAMAAAAYAAAARXhhbXBsZXMuTm9vcC5lbnRyeXBvaW50IAAAAMURBy+skdbOXy8kJOOD2WJapXHYiBTCZjC1wssGUS5/IAAAABlnu984Q3vcBsKgX4kBohTAIOP1X5/A9ZcfHfMM2sRTIAAAABlnu984Q3vcBsKgX4kBohTAIOP1X5/A9ZcfHfMM2sRTIAAAAOPFxFnFhouf/a8Ck9v1Tuho1LqhO1d6UcW7auzSeNt7IAAAAOOwxEKY/BwUmvv0yJlvuSQnrkHkZJuTTKSVmRt4UrhVIAAAAPUTVk5S31Vc/azpFzRRy0RHHVSXLEE/xPSEXZLqK5IwIAAAABJgL+Jcfde4uMrQwuQzRwheyxgX25OloM+cBv4j/wUJIAAAAFLtoJrcE+1QMy0Zi9NOm9cMmrER/pBv33n/b5zJ2hk0IAAAAF5KFMn3l0oaAnvb3xuHYjEQbY3x62GFJumzaJuK7YN3",
+        "certificateHash": "f90dfec7ed5bf50c0a4e94878685f82feb10b5261ff485e8c1f08342ac183a9e",
+        "elapsedMs": 4152,
+        "source": "/-\n  Examples.Noop\n  Absolute theoretical minimum Solana program written in Lean 4:\n  Compiles to 2 sBPF instructions (`mov64 r0, 0; exit`), 16 bytes `.text`, 0 stack, 0 heap!\n-/\nimport LeanSVM\n\nopen LeanSVM\n\nnamespace Examples.Noop\n\ndef entrypoint (_input : Ptr) : SolanaM Unit :=\n  pure ()\n\n/-- Formal proof: `Noop.entrypoint` always succeeds (`code = 0`) and never mutates VM state. -/\ntheorem noop_always_succeeds (input : Ptr) (s : SvmState) :\n    SolanaM.runEntry (entrypoint input) s = (0, s) := by\n  rfl\n\nend Examples.Noop\n"
+      }
+    },
+    {
+      "key": "Counter",
+      "title": "Lean SVM · Counter",
+      "symbol": "Examples.Counter.entrypoint",
+      "statement": "A checked counter with ownership, length, signature and overflow conditions. See the stated theorem assumptions in the source.",
+      "lean": {
+        "ok": true,
+        "task": "compile",
+        "sourceHash": "ae413a3b329280fcd80cadc39ed34d50ca83f4fdaf0fa7a128825225cb4a573a",
+        "log": "[Hygiene & Axiom Audit PASSED] 16 theorems under `Examples.Counter.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].\n[lean-svm] Compiled Examples.Counter.entrypoint (sBPF v3)\n  instructions : 116 (helpers: 0)\n  .text size   : 928 bytes\n  .rodata size : 0 bytes\n  stack frame  : 0 bytes (spills: 0)\n  heap alloc   : 0 bytes (zero-allocation)\n  ELF .so size : 1264 bytes\n  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)\n  translation  : CERTIFIED (validateLowerProgramABI = true)\n  lower cert   : CERTIFIED (certifyLoweredProg = true)\n  opt cert     : CERTIFIED (validateOptProgram = true, 36 verified pass steps)\n  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 1264 B, 0 unverified peephole rewrites)\n  output       : output.so\nFrame layout passed (depth 0, output.so).\nSyscall-free IR = true. Full replay was not checked.\n[lean-svm] Compiled Examples.Counter.entrypoint (sBPF v3)\n  instructions : 116 (helpers: 0)\n  .text size   : 928 bytes\n  .rodata size : 0 bytes\n  stack frame  : 0 bytes (spills: 0)\n  heap alloc   : 0 bytes (zero-allocation)\n  ELF .so size : 1264 bytes\n  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)\n  translation  : CERTIFIED (validateLowerProgramABI = true)\n  lower cert   : CERTIFIED (certifyLoweredProg = true)\n  opt cert     : CERTIFIED (validateOptProgram = true, 36 verified pass steps)\n  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 1264 B, 0 unverified peephole rewrites)\nELF64 sBPF v3 · 1 loadable segments · 928 code bytes · entry 0x100000000",
+        "binary": "f0VMRgIBAQAAAAAAAAAAAAMA9wABAAAAAAAAAAEAAABAAAAAAAAAADAEAAAAAAAAAwAAAEAAOAABAEAAAwACAAEAAAABAAAAeAAAAAAAAAAAAAAAAQAAAAAAAAABAAAAoAMAAAAAAACgAwAAAAAAAAgAAAAAAAAAeRIAAAAAAAClAm8AAQAAAL8TAAAAAAAABwMAAAgAAABxFAgAAAAAABUEAwD/AAAAvxQAAAAAAAAHBAAAEAAAAAUABQAAAAAAeRRYAAAAAAAHBAAAZygAAFcEAAD4////D0MAAAAAAAC/NAAAAAAAAAcCAAD/////FQIMAAAAAABxQwAAAAAAABUDAwD/AAAAv0MAAAAAAAAHAwAACAAAAAUABAAAAAAAeUNQAAAAAAAHAwAAZygAAFcDAAD4////D0MAAAAAAAAHAgAA/////780AAAAAAAABQDz/wAAAAB5QgAAAAAAAHETCgAAAAAAFQNPAAAAAAC/QwAAAAAAAAcDAAAIAAAADyMAAAAAAAB5FTAAAAAAAHk2AAAAAAAAtwcAAAEAAAAdZQEAAAAAALcHAAAAAAAAHWUBAAAAAAAFABEAAAAAAHkVOAAAAAAAeTYIAAAAAAAdZQIAAAAAALcHAAAAAAAABQAMAAAAAAB5FUAAAAAAAHk2EAAAAAAAHWUCAAAAAAC3BwAAAAAAAAUABwAAAAAAeRVIAAAAAAB5MxgAAAAAALcAAAABAAAAHTUBAAAAAAC3AAAAAAAAAL8DAAAAAAAAvzcAAAAAAAAVBzAAAAAAAHkTWAAAAAAAVQMxAAgAAAA1AgMAAQAAABgBAAAAAAAAAAAAAAMAAAAFACgAAAAAAHFDCAAAAAAAFQMjAAAAAAAVAxgAAQAAABUDDAACAAAAFQMDAAMAAAAYAQAAAAAAAAAAAAADAAAABQAgAAAAAABxEwkAAAAAABUDAwAAAAAAegFgAAAAAAC3AAAAAAAAAJUAAAAAAAAAGAAAAAAAAAAAAAAACAAAAJUAAAAAAAAANQIDAAkAAAAYAQAAAAAAAAAAAAADAAAABQAUAAAAAAB5QgkAAAAAAHkTYAAAAAAADzIAAAAAAAAtIwcAAAAAAHshYAAAAAAAtwAAAAAAAACVAAAAAAAAAHkSYAAAAAAAvyMAAAAAAAAHAwAAAQAAAL0yAwAAAAAAGAAAAAAAAAAAAAAAGAAAAJUAAAAAAAAAezFgAAAAAAC3AAAAAAAAAJUAAAAAAAAAegFgAAAAAAC3AAAAAAAAAJUAAAAAAAAAvxAAAAAAAACVAAAAAAAAABgAAAAAAAAAAAAAABIAAACVAAAAAAAAABgAAAAAAAAAAAAAAAQAAACVAAAAAAAAABgAAAAAAAAAAAAAAAsAAACVAAAAAAAAAAAudGV4dAAuc2hzdHJ0YWIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAQAAAAYAAAAAAAAAAAAAAAEAAAB4AAAAAAAAAKADAAAAAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAABwAAAAMAAAAAAAAAAAAAAAAAAAAAAAAAGAQAAAAAAAARAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAA==",
+        "binaryHash": "b0a8e7a022880e0dad46e25f8d4bed011be42849020a5beebdc20ad5b903de0b",
+        "certificate": "TFNWTUFSVAMBAQABAQEBAQFMU1ZNQ0VSVAMAAAAbAAAARXhhbXBsZXMuQ291bnRlci5lbnRyeXBvaW50IAAAALaVNR+sVDNaByXJRCDalAzOhCo1ECl1lQC6VmH1aSSEIAAAAP/LYBWcom3x0TI6yt2Y1caQn5rapbm8q87yQgByzvTHIAAAAOOshZc6Y9gqhkHo5O9pXTB7hLbMTEHhz+0hYuTcyh6sIAAAAOIvsjBwYmp36FKPzwf08u99bT7ubuCVxsoDhFCybiiGIAAAAOOwxEKY/BwUmvv0yJlvuSQnrkHkZJuTTKSVmRt4UrhVIAAAALCo56AiiA4NrUbiX41L7QEb5ChJAgpb7r3CCtW5A94LIAAAACW4AKktPit7CwkfmJeCHHYQYiFpDEPje18ZdGaFhtyxIAAAALvcnV4vIF4Uy1AZOayn7VAOkubhT7zGhnYuIa+xp4kpIAAAAAB4zvQgMIQe7S7JQrZfKT/h2QU+Ph1fydr3mI5j8qnl",
+        "certificateHash": "d04ae31330e49b55c214475becf0dc07f66bfac7dcdcb52389d416bf344fe854",
+        "elapsedMs": 7345,
+        "source": "/-\n  Examples.Counter\n  Zero-copy, zero-allocation on-chain Solana Counter program in Lean 4 with kernel-checked proofs.\n\n  Accounts:\n    0. `[writable]` Counter account (>= 8 bytes of data storing little-endian `UInt64` count)\n\n  Instructions (1-byte opcode + optional 8-byte payload):\n    `0`            : Init (set count = 0)\n    `1`            : Increment (checked count + 1)\n    `2` + `u64_le` : Add (checked count + delta)\n    `3`            : Reset (requires signer; set count = 0)\n-/\nimport LeanSVM\nimport LeanSVM.Verify\n\nopen LeanSVM\n\nnamespace Examples.Counter\n\n/-- Core counter state transition (factored cleanly for both compilation and formal verification). -/\n@[inline] def processCounter (acc : AccountView) (progId ixPtr : Ptr) (ixLen : UInt64) : SolanaM Unit := do\n  let writable ← AccountView.isWritable acc\n  SolanaM.require writable Err.invalidAccountData\n  let owned ← pubkeyEq (AccountView.ownerPtr acc) progId\n  SolanaM.require owned Err.illegalOwner\n  let dlen ← AccountView.dataLen acc\n  SolanaM.require (dlen == 8) Err.invalidAccountData\n  SolanaM.require (ixLen >= 1) Err.invalidInstructionData\n  let op ← loadU8 ixPtr 0\n  if op == 0 then\n    AccountView.writeDataU64 acc 0 0\n  else if op == 1 then\n    let cur ← AccountView.readDataU64 acc 0\n    let next ← checkedAdd64 cur 1\n    AccountView.writeDataU64 acc 0 next\n  else if op == 2 then\n    SolanaM.require (ixLen >= 9) Err.invalidInstructionData\n    let delta ← loadU64 ixPtr 1\n    let cur ← AccountView.readDataU64 acc 0\n    let next ← checkedAdd64 cur delta\n    AccountView.writeDataU64 acc 0 next\n  else if op == 3 then\n    let signer ← AccountView.isSigner acc\n    SolanaM.require signer Err.missingRequiredSignature\n    AccountView.writeDataU64 acc 0 0\n  else\n    SolanaM.fail Err.invalidInstructionData\n\ndef entrypoint (input : Ptr) : SolanaM Unit := do\n  let (acc, ix, progId) ← Input.parse1 input\n  processCounter acc progId ix.ptr ix.len\n\n/-! ### Formal Verification (Zero `sorry`, Zero Custom Axioms) -/\n\n/-- Formal theorem: Increment (`op = 1`) on a valid program-owned exact-8B writable counter account\n    with `cur < 2^64 - 1` always succeeds (`code = 0`) and sets the stored value to `cur + 1`. -/\ntheorem counter_increment_adds_one\n    (acc progId ixPtr ixLen : UInt64) (s : SvmState)\n    (hw : s.readU8 (acc + ABI.accIsWritableOffset) ≠ 0)\n    (ho0 : s.readU64 (acc + ABI.accOwnerOffset) = s.readU64 progId)\n    (ho1 : s.readU64 (acc + ABI.accOwnerOffset + 8) = s.readU64 (progId + 8))\n    (ho2 : s.readU64 (acc + ABI.accOwnerOffset + 16) = s.readU64 (progId + 16))\n    (ho3 : s.readU64 (acc + ABI.accOwnerOffset + 24) = s.readU64 (progId + 24))\n    (hd : s.readU64 (acc + ABI.accDataLenOffset) = 8)\n    (hi : ixLen ≥ 1)\n    (hop : s.readU8 (ixPtr + 0) = 1)\n    (hnoovf : s.readU64 (acc + (ABI.accDataOffset + 0)) + 1 ≥ s.readU64 (acc + (ABI.accDataOffset + 0))) :\n    let (code, s') := SolanaM.runEntry (processCounter acc progId ixPtr ixLen) s\n    code = 0 ∧ s'.readU64 (acc + (ABI.accDataOffset + 0)) = s.readU64 (acc + (ABI.accDataOffset + 0)) + 1 := by\n  have h10 : ((1 : UInt8) == 0) = false := by decide\n  have h11 : ((1 : UInt8) == 1) = true := by decide\n  unfold SolanaM.runEntry processCounter\n  unfold AccountView.isWritable AccountView.ownerPtr AccountView.dataLen AccountView.readDataU64 AccountView.writeDataU64\n  unfold pubkeyEq checkedAdd64 loadU8 rawLoadU8 rawLoadU64 rawStoreU64\n  simp only [Bind.bind, Pure.pure, SolanaM.bind, SolanaM.pure, SolanaM.require,\n    hw, ho0, ho1, ho2, ho3, hd, hi, hop, h10, h11, hnoovf, beq_self_eq_true,\n    bne_iff_ne, ne_eq, not_true_eq_false, not_false_eq_true, decide_true, Bool.false_eq_true,\n    ↓reduceIte, SvmState.readU64_writeU64_same, and_self]\n\n/-- Formal theorem: Increment (`op = 1`) at `UInt64.MAX` (`0xFFFFFFFFFFFFFFFF`)\n    is guaranteed to reject with `Err.arithmeticOverflow` and leave VM memory unchanged. -/\ntheorem counter_increment_overflow_rejected\n    (acc progId ixPtr ixLen : UInt64) (s : SvmState)\n    (hw : s.readU8 (acc + ABI.accIsWritableOffset) ≠ 0)\n    (ho0 : s.readU64 (acc + ABI.accOwnerOffset) = s.readU64 progId)\n    (ho1 : s.readU64 (acc + ABI.accOwnerOffset + 8) = s.readU64 (progId + 8))\n    (ho2 : s.readU64 (acc + ABI.accOwnerOffset + 16) = s.readU64 (progId + 16))\n    (ho3 : s.readU64 (acc + ABI.accOwnerOffset + 24) = s.readU64 (progId + 24))\n    (hd : s.readU64 (acc + ABI.accDataLenOffset) = 8)\n    (hi : ixLen ≥ 1)\n    (hop : s.readU8 (ixPtr + 0) = 1)\n    (hmax : s.readU64 (acc + (ABI.accDataOffset + 0)) = 0xFFFFFFFFFFFFFFFF) :\n    SolanaM.runEntry (processCounter acc progId ixPtr ixLen) s = (Err.arithmeticOverflow, s) := by\n  have h10 : ((1 : UInt8) == 0) = false := by decide\n  have h11 : ((1 : UInt8) == 1) = true := by decide\n  have hovf : ¬ ((0xFFFFFFFFFFFFFFFF : UInt64) + 1 ≥ 0xFFFFFFFFFFFFFFFF) := by decide\n  unfold SolanaM.runEntry processCounter\n  unfold AccountView.isWritable AccountView.ownerPtr AccountView.dataLen AccountView.readDataU64 AccountView.writeDataU64\n  unfold pubkeyEq checkedAdd64 loadU8 rawLoadU8 rawLoadU64 rawStoreU64\n  simp only [Bind.bind, Pure.pure, SolanaM.bind, SolanaM.pure, SolanaM.require, SolanaM.fail,\n    hw, ho0, ho1, ho2, ho3, hd, hi, hop, h10, h11, hmax, hovf, beq_self_eq_true,\n    bne_iff_ne, ne_eq, not_true_eq_false, not_false_eq_true, decide_true, decide_false,\n    Bool.false_eq_true, ↓reduceIte]\n  rfl\n\n/-- Formal theorem: Any account NOT owned by `progId` is unconditionally rejected with `Err.illegalOwner`. -/\ntheorem counter_rejects_wrong_owner\n    (acc progId ixPtr ixLen : UInt64) (s : SvmState)\n    (hw : s.readU8 (acc + ABI.accIsWritableOffset) ≠ 0)\n    (hne : s.readU64 (acc + ABI.accOwnerOffset) ≠ s.readU64 progId) :\n    SolanaM.runEntry (processCounter acc progId ixPtr ixLen) s = (Err.illegalOwner, s) := by\n  unfold SolanaM.runEntry processCounter\n  unfold AccountView.isWritable AccountView.ownerPtr pubkeyEq rawLoadU8 rawLoadU64\n  simp only [Bind.bind, Pure.pure, SolanaM.bind, SolanaM.pure, SolanaM.require, SolanaM.fail,\n    hw, hne, bne_iff_ne, ne_eq, not_false_eq_true, Bool.false_eq_true, ↓reduceIte]\n  rfl\n\nopen LeanSVM.Verify LeanSVM.Verify.ConstructiveAuto in\n/-- **Constructive liveness**: a valid owned writable 8-byte counter increments (`op = 1`) without\n    overflow; `svm_fwd_run` constructs the run and the stored count reads back `cur + 1`. -/\ntheorem counter_increment_live\n    (acc progId ixPtr ixLen : UInt64) (s : SvmState)\n    (hw : s.readU8 (acc + ABI.accIsWritableOffset) ≠ 0)\n    (howner : readPubkey s (AccountView.ownerPtr acc) = readPubkey s progId)\n    (hd : s.readU64 (acc + ABI.accDataLenOffset) = 8)\n    (hi : ixLen ≥ 1)\n    (hop : s.readU8 (ixPtr + 0) = 1)\n    (hfit : (s.readU64 (acc + (ABI.accDataOffset + 0))).toNat + 1 < 2 ^ 64)\n    (hspan : (acc + (ABI.accDataOffset + 0)).toNat + 8 ≤ 2 ^ 64) :\n    ∃ t, processCounter acc progId ixPtr ixLen s = .ok () t ∧\n      t.readU64 (acc + (ABI.accDataOffset + 0)) = s.readU64 (acc + (ABI.accDataOffset + 0)) + 1 := by\n  unfold processCounter\n  svm_fwd_run\n\n\nopen LeanSVM.Verify LeanSVM.Verify.ConstructiveAuto in\n/-- **Constructive liveness**: `op = 2` adds the instruction `delta` exactly when `cur + delta` does not overflow. -/\ntheorem counter_add_live\n    (acc progId ixPtr ixLen : UInt64) (s : SvmState)\n    (hw : s.readU8 (acc + ABI.accIsWritableOffset) ≠ 0)\n    (howner : readPubkey s (AccountView.ownerPtr acc) = readPubkey s progId)\n    (hd : s.readU64 (acc + ABI.accDataLenOffset) = 8)\n    (hi : ixLen ≥ 9)\n    (hop : s.readU8 (ixPtr + 0) = 2)\n    (hfit : (s.readU64 (acc + (ABI.accDataOffset + 0))).toNat + (s.readU64 (ixPtr + 1)).toNat < 2 ^ 64)\n    (hspan : (acc + (ABI.accDataOffset + 0)).toNat + 8 ≤ 2 ^ 64) :\n    ∃ t, processCounter acc progId ixPtr ixLen s = .ok () t ∧\n      t.readU64 (acc + (ABI.accDataOffset + 0)) =\n        s.readU64 (acc + (ABI.accDataOffset + 0)) + s.readU64 (ixPtr + 1) := by\n  have hi1 : ixLen ≥ 1 := UInt64.le_trans (by decide : (1 : UInt64) ≤ 9) hi\n  unfold processCounter\n  svm_fwd_run\n\nopen Lean Elab Command in\n#eval show CommandElabM Unit from liftTermElabM (LeanSVM.Verify.Hygiene.auditNamespace \"Examples.Counter.\")\n\nend Examples.Counter\n"
+      }
+    }
+  ]
+}

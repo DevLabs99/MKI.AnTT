@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.webp binary
+*.wasm binary
+*.zip binary
+src/vendor/* linguist-vendored
+public/proofs/index.json linguist-generated
+public/engine/examples.json linguist-vendored

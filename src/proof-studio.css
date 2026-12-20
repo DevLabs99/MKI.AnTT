@@ -1,0 +1,200 @@
+.proof-room {
+  --frame: #303743;
+  --signal: #a9d8ff;
+  width: min(100%, 1170px);
+  margin: 0 auto;
+  color: #e7e9ee;
+  font:
+    14px/1.55 'IBM Plex Mono',
+    'SFMono-Regular',
+    Consolas,
+    monospace;
+  text-align: left;
+  overflow-wrap: anywhere;
+  padding: 3px 0 20px;
+}
+.proof-room * {
+  box-sizing: border-box;
+}
+.proof-room :is(button, select, input) {
+  cursor: pointer;
+  border: 1px solid #3a475a;
+  background: #12161c;
+  font: inherit;
+  font-size: 13px;
+  border-radius: 1px;
+  padding: 8px 12px;
+  color: #f4f5fa;
+  max-width: 100%;
+}
+.proof-room :is(select, button):hover:not(:disabled),
+.proof-room summary:hover {
+  color: white;
+  border-color: var(--signal);
+}
+.proof-room :is(button, summary, textarea, select, input):focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 3px;
+}
+.proof-room button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+.proof-room [aria-pressed='true'],
+.proof-room .p-highlight {
+  background: var(--signal);
+  color: #090e14 !important;
+  font-weight: bold;
+  border-color: var(--signal);
+}
+.proof-room :is(.p-row, .p-strip, .p-strip span) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.proof-room .p-strip {
+  justify-content: space-between;
+  padding: 9px 0;
+}
+.proof-room .p-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.34fr) minmax(0, 1fr);
+  border-block: 1px solid var(--frame);
+  padding: 14px 0;
+  gap: 18px;
+}
+.proof-room .p-columns section {
+  min-width: 0;
+}
+.proof-room .p-columns > section + section {
+  border-left: 1px solid var(--frame);
+  padding: 10px 0 0 18px;
+}
+.proof-room p {
+  margin: 8px 0 16px;
+}
+.proof-room small,
+.proof-room :is(.p-hash, .p-result div) {
+  color: #a8b1c1;
+  font-size: 12px;
+}
+.proof-room textarea {
+  display: block;
+  resize: vertical;
+  border: 1px solid var(--frame);
+  color: #dae6f5;
+  background: #080b0f;
+  width: 100%;
+  min-height: 240px;
+  height: clamp(240px, 30vh, 430px);
+  font:
+    14px/1.7 'SFMono-Regular',
+    Consolas,
+    monospace;
+  padding: 17px;
+  tab-size: 2;
+  border-radius: 0;
+  cursor: text;
+}
+.proof-room .p-name {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  color: #b0b5c0;
+  margin: 10px 0;
+}
+.proof-room .p-name input {
+  flex: 1;
+  min-width: 0;
+}
+.proof-room .p-hash {
+  margin-top: 16px;
+}
+.proof-room code {
+  display: block;
+  word-break: break-all;
+  font-size: 12px;
+  margin: 5px 0 10px;
+  color: #f2f3f9;
+}
+.proof-room .p-row {
+  margin: 10px 0;
+  align-items: end;
+}
+.proof-room .p-row label {
+  flex: 1;
+  min-width: min(115px, 100%);
+  color: #adb7c5;
+  font-size: 12px;
+}
+.proof-room .p-row input {
+  display: block;
+  width: 100%;
+  cursor: text;
+  margin-top: 4px;
+}
+.proof-room .p-row > input {
+  max-width: 270px;
+}
+.proof-room b,
+.proof-room a,
+.proof-room summary {
+  color: var(--signal);
+}
+.proof-room .p-result {
+  border-left: 2px solid var(--signal);
+  margin: 12px 0;
+  padding-left: 13px;
+}
+.proof-room .p-result b {
+  color: #f0f5ff;
+}
+.proof-room .p-result details {
+  margin: 4px 0;
+}
+.proof-room summary {
+  cursor: pointer;
+  line-height: 1.9;
+}
+.proof-room pre,
+.proof-room output {
+  display: block;
+  max-height: 250px;
+  overflow: auto;
+  color: #c1e5ff;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #10151c;
+  border-left: 1px solid #6585af;
+  padding: 11px;
+  font-size: 13px;
+}
+.proof-room [role='alert'] {
+  color: #ffc1a1;
+}
+.proof-room .p-lab {
+  margin: 16px 0;
+}
+.proof-room > details {
+  border-bottom: 1px solid var(--frame);
+  padding: 9px 0;
+}
+@media (max-width: 760px) {
+  .proof-room .p-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .proof-room .p-columns > section + section {
+    border: 0;
+    border-top: 1px solid var(--frame);
+    padding: 12px 0;
+  }
+  .proof-room :is(input, select, textarea) {
+    font-size: 16px;
+  }
+  .proof-room .p-strip label {
+    display: grid;
+    width: 100%;
+    gap: 4px;
+  }
+}

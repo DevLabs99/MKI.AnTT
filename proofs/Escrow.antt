@@ -1,0 +1,5 @@
+-- A claim can only be approved once both release slots have passed.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
+
+pub lockBound : (start delay now : ℕ) → start + delay ≤ now → start ≤ now
+lockBound start delay now ready = omega ready

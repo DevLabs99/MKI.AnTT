@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p .build/java
+if [[ ! -f .build/java/mki/Workbench.class || ! -f .build/java/mki/Catalogue.class ]] || find native/java/src -name "*.java" -newer .build/java/mki/Workbench.class -print -quit | grep -q .; then
+  javac --release 21 -encoding UTF-8 -d .build/java native/java/src/*.java
+fi
+exec java -Xmx128m -cp .build/java mki.Workbench "$@"

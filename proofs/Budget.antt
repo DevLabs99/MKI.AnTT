@@ -1,0 +1,6 @@
+-- Fill sizes and budget are all denominated in one token.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌≤◌
+
+pub budgetBound : (spent fill cap : ℕ) → fill ≤ cap - spent →
+  spent ≤ cap → spent + fill ≤ cap
+budgetBound spent fill cap ok old = omega (ok, old)

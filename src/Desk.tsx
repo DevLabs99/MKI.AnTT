@@ -1,0 +1,316 @@
+import { asset } from './asset'
+import { useState, useEffect } from 'react'
+import ProofStudio from './ProofStudio'
+import ProgramShelf from './ProgramShelf'
+import Network from './Network'
+import Editor from './Editor'
+import Compare from './Compare'
+import { read, write, stash, save, type Files } from './program'
+import './desk.css'
+
+const tools = [
+  'search_docs',
+  'read_doc',
+  'search_explore',
+  'get_example',
+  'compile_rattle',
+  'generate_client',
+  'compare_programs',
+  'inspect_proofs',
+  'prove_lean',
+  'check_antt',
+  'translate_proof',
+  'compile_lean',
+  'get_cluster_status',
+  'get_validator',
+  'get_client_mix',
+  'get_recent_blocks',
+  'get_program_activity',
+  'inspect_program',
+  'verify_program',
+]
+function Snippet({ code }: { code: string }) {
+  const [state, set] = useState('Copy')
+  return (
+    <div className="snippet">
+      <pre>{code}</pre>
+      <button
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(code)
+            set('Copied')
+          } catch {
+            set('Select the text to copy')
+          }
+          setTimeout(() => set('Copy'), 2500)
+        }}
+      >
+        {state}
+      </button>
+    </div>
+  )
+}
+function Agents() {
+  const [term, find] = useState('')
+  return (
+    <>
+      <section className="panel">
+        <h2>Connect your agent</h2>
+        <p>
+          Run the local MCP server with Node 22.18 or newer. Install the dependencies with npm ci in the
+          extracted project directory. Pick one client below. No private key or wallet connection is
+          required.
+        </p>
+        <a href={asset('/mki-tools.zip')} download="mki-tools.zip">
+          Download native tools and agent server ↓
+        </a>
+        <h3>Claude Code</h3>
+        <Snippet code={'claude mcp add --transport stdio mki-antt -- node "$PWD/agents/mki.mts"'} />
+        <h3>Codex</h3>
+        <Snippet code={'codex mcp add mki-antt -- node "$PWD/agents/mki.mts"'} />
+        <details>
+          <summary>Desktop client JSON</summary>
+          <Snippet
+            code={JSON.stringify(
+              { mcpServers: { 'mki-antt': { command: 'node', args: ['/absolute/path/agents/mki.mts'] } } },
+              null,
+              2,
+            )}
+          />
+        </details>
+        <details>
+          <summary>Upstream Rattle MCP</summary>
+          <p>
+            The hosted upstream server is independent. Requests to it leave your machine. Keep private code
+            on the local server.
+          </p>
+          <Snippet code="claude mcp add --transport http rattle https://rattlesolana.xyz/mcp" />
+          <Snippet code="codex mcp add rattle --url https://rattlesolana.xyz/mcp" />
+        </details>
+      </section>
+      <section className="panel">
+        <h2>19 local tools</h2>
+        <p>
+          Try “Compile rattler_escrow.rt, then check the Escrow proof and explain exactly what it covers.”
+        </p>
+        <input
+          aria-label="Filter MCP tools"
+          placeholder="Search tools"
+          value={term}
+          onChange={(e) => find(e.target.value)}
+        />
+        {tools.map(
+          (t, i) =>
+            t.includes(term.toLowerCase()) && (
+              <div className="entry" key={t}>
+                <b>{t}</b>
+                <span>
+                  {i < 4
+                    ? 'Local index'
+                    : i < 7
+                      ? 'Local WebAssembly'
+                      : i < 12
+                        ? 'Recorded or native'
+                        : 'Read-only RPC'}
+                </span>
+              </div>
+            ),
+        )}
+        <p>
+          Proof requests return stored results by default. With the native tools installed, use rerun to
+          recheck a bundled proof. No signing or arbitrary native source execution is exposed through MCP.
+        </p>
+      </section>
+    </>
+  )
+}
+function Archive({ data }: { data: Files }) {
+  const [term, find] = useState('')
+  const list = Object.entries(data.examples).filter(([name, text]) =>
+    (name + ' ' + text).toLowerCase().includes(term.toLowerCase()),
+  )
+  return (
+    <>
+      <section className="panel">
+        <div className="row bar">
+          <h2>Source collection</h2>
+          <input
+            value={term}
+            aria-label="Search files"
+            placeholder="Name or source text"
+            onChange={(e) => find(e.target.value)}
+          />
+          <span>{list.length} programs</span>
+        </div>
+        {list.map(([file, text]) => (
+          <div className="entry" key={file}>
+            <div>
+              <b>{file}</b> {read(stash(file), text) !== text ? ' · edited' : ''}
+              <p>
+                {text
+                  .split('\n')
+                  .find((line) => line.startsWith('//! '))
+                  ?.slice(4) || 'Rattle program'}
+              </p>
+            </div>
+            <div className="row">
+              <button onClick={() => save(file, read(stash(file), text))}>.rt ↓</button>
+              <button
+                onClick={() => {
+                  write('mki.active', file)
+                  location.hash = 'compiler'
+                }}
+              >
+                Open
+              </button>
+            </div>
+          </div>
+        ))}
+        {!list.length && <p>No programs contain that text.</p>}
+      </section>
+      <section className="panel">
+        <ProgramShelf />
+      </section>
+    </>
+  )
+}
+function Docs() {
+  return (
+    <section className="panel manual">
+      <h2>First run</h2>
+      <p>
+        Pick a photo with the arrow keys or swipe. Press Enter to open the selected tool. Escape returns to
+        the album. Use Ctrl or ⌘ K to switch desks. The sound button enables a shutter effect.
+      </p>
+      <h3>01 · Compile and inspect</h3>
+      <p>
+        Open <a href="#compiler">Compiler</a>, select rattler_counter.rt and press Ctrl or ⌘ Enter. Inspect
+        the assembly, hex dump and digest. The IDL & client tab generates both interface formats and a
+        TypeScript client from the active source and bundled modules. Import a single .rt file from disk or
+        a public GitHub file URL. Private drafts stay in this browser unless exported.
+      </p>
+      <p>
+        Devnet deployment is optional and creates a new upgradeable program with test SOL. Your connected
+        wallet is the payer and authority. Review the transaction count, rent estimate and wallet prompt.
+        Failed multi-step deployments can leave funded accounts.
+      </p>
+      <h3>02 · Check a claim</h3>
+      <p>
+        In <a href="#prover">Prover</a>, compare the source for Fee conservation in Lean 4 and AnTT. Change
+        a character and watch the recorded result disappear. Reset to restore the original. Each run log
+        lists the assumptions reported by that tool. The bridge checks translated Lean terms using both AnTT
+        kernels. A matching recorded source is distinct from running a new proof.
+      </p>
+      <p>
+        For a fresh run,{' '}
+        <a href={asset('/mki-tools.zip')} download="mki-tools.zip">
+          download the tools kit
+        </a>
+        , read docs/native.md, then pair the Java worker. Treat custom Lean code as executable code. Keep
+        the local worker off the public internet. Use a clean environment without credentials.
+      </p>
+      <h3>03 · Compare policies</h3>
+      <p>
+        Open <a href="#compare">Compare</a> to see how two valid fee distributions can disagree by a single
+        unit. The Rust calculator uses bounded integer arithmetic. Each example represents one test case. A
+        theorem ranges over all inputs satisfying its hypotheses.
+      </p>
+      <h3>04 · Verify bytes</h3>
+      <p>
+        In <a href="#verify">Verify</a>, recompile an example and load a local .so. Local comparison is
+        exact. The devnet shelf also allows trailing zero padding in loader accounts and tries the
+        historical compiler. The result applies only to the displayed slot. Check the upgrade authority and
+        repeat after every upgrade.
+      </p>
+      <h3>05 · Network</h3>
+      <p>
+        Read confirmed cluster data on <a href="#network">Network</a>. Public RPCs can throttle requests.
+        Refresh on demand or poll every 30 seconds. A reported client version is supplied by a peer. The
+        experimental discovery client is separate from these RPC reads.
+      </p>
+      <h3>06 · Archive and Rattler</h3>
+      <p>
+        The <a href="#archive">Archive</a> contains ten compiler examples and eight framework templates.
+        Save your own devnet byte matches locally and share exported receipts. Recheck every imported
+        record. For a full native project, extract the tools kit and run the following in an isolated
+        checkout.
+      </p>
+      <Snippet
+        code={
+          'scripts/rattler.sh\nexport PATH="$PWD/.tools/bin:$PATH"\nrattle new my-vault --template vault\ncd my-vault\nrattle test\nrattle client'
+        }
+      />
+      <p>Rattler can generate program keypairs on build. Keep those out of version control.</p>
+      <h3>07 · Agent access</h3>
+      <p>
+        Set up the <a href="#agents">local MCP server</a> for examples, compilation, proof requests and
+        cluster reads. Network lookups send public addresses to Solana RPC. The local server has no wallet
+        methods.
+      </p>
+      <h3>Research & licenses</h3>
+      <p>
+        These examples are for research and devnet use. There is no independent audit of the combined
+        system. A checked model does not certify a different program or a deployed binary.
+      </p>
+      {Object.entries({
+        rattlec: 'RattleSolana/rattlec',
+        Rattler: 'RattleSolana/Rattler',
+        AnTT: 'anthropics/rattle',
+        'lean-svm': 'aeyakovenko/lean-svm',
+      }).map(([k, r]) => (
+        <div className="entry" key={k}>
+          <a href={'https://github.com/' + r} rel="noreferrer" target="_blank">
+            {k} source ↗
+          </a>
+          <a href={asset('/licenses/' + k + '.txt')} target="_blank" rel="noreferrer">
+            License
+          </a>
+        </div>
+      ))}
+    </section>
+  )
+}
+export default function Desk({ id }: { id: string }) {
+  const [files, set] = useState<Files>(),
+    [error, fail] = useState(false)
+  useEffect(() => {
+    if (!['compiler', 'archive', 'verify', 'compare'].includes(id)) return
+    fetch(asset('/engine/examples.json'))
+      .then((r) => r.json())
+      .then(set)
+      .catch(() => fail(true))
+  }, [id])
+  return (
+    <div className="desk">
+      {id === 'prover' ? (
+        <ProofStudio />
+      ) : id === 'docs' ? (
+        <Docs />
+      ) : id === 'agents' ? (
+        <Agents />
+      ) : id === 'network' ? (
+        <Network />
+      ) : error ? (
+        <p>
+          Could not read examples. <button onClick={() => location.reload()}>Retry</button>
+        </p>
+      ) : !files ? (
+        <p>Reading examples…</p>
+      ) : id === 'archive' ? (
+        <Archive data={files} />
+      ) : id === 'compare' ? (
+        <Compare data={files} />
+      ) : id === 'verify' ? (
+        <>
+          <section className="panel">
+            <ProgramShelf />
+          </section>
+          <h2>Compare a file</h2>
+          <Editor verify data={files} />
+        </>
+      ) : (
+        <Editor data={files} />
+      )}
+    </div>
+  )
+}

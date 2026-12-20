@@ -1,0 +1,47 @@
+{
+  "name": "mki-antt",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A Solana workbench for Rattle, Lean 4 and AnTT",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5173 --strictPort",
+    "typecheck": "tsc --noEmit",
+    "build": "npm run typecheck && vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "test": "node tests/tools.mjs && node tests/interfaces.mjs",
+    "test:worker": "node tests/worker.mjs",
+    "agent": "node agents/mki.mts",
+    "proofs": "node scripts/registry.mjs",
+    "worker": "scripts/mki serve",
+    "test:browser": "node tests/browser.cjs",
+    "test:inspect": "node tests/inspect.mjs",
+    "test:rpc": "node tests/rpc.mjs",
+    "kit": "scripts/kit.sh",
+    "portable": "node scripts/portable.mjs"
+  },
+  "dependencies": {
+    "@fontsource/ibm-plex-mono": "^5.2.0",
+    "@fontsource/jersey-10": "^5.2.0",
+    "@fontsource/silkscreen": "^5.2.0",
+    "@solana/web3.js": "1.98.4",
+    "buffer": "6.0.3",
+    "lucide-react": "^0.552.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.0.4",
+    "esbuild": "0.28.2",
+    "playwright": "^1.62.1",
+    "prettier": "3.6.2",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.0"
+  }
+}

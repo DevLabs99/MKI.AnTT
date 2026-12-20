@@ -1,0 +1,66 @@
+# [MKI.AnTT]
+
+A darkroom for Solana development. Flick through seven photographs, compile a Rattle program, check a theorem and compare the build with bytes on devnet. The portable edition runs locally. The full source includes the Java worker, Rust modules, Lean 4 and AnTT examples, MCP server and optional team catalogue.
+
+## Open the workbench
+
+Install Node 22.18 or newer and npm. Run the following commands in this directory.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open [127.0.0.1:5173](http://127.0.0.1:5173). Use the arrow keys or drag a slide, press Enter to open it and Escape to return. Press Ctrl or Command + K to switch tools. The shutter starts muted. You can also review the portable HTML offline by running `npm run portable` and opening `.build/MKI-AnTT.html`. External RPCs and GitHub imports need internet access. Wallet extensions and loopback pairing work best from the served app. Source editing and local drafts use browser storage.
+
+## Try a complete example
+
+1. In Compiler, select **rattler_counter.rt**. Compile with Ctrl or Command + Enter. Inspect the assembly, hex and SHA-256 digest. Save the .so. Open IDL & client to generate TypeScript and Anchor or Rattle interfaces.
+2. In Verify, build the same file and compare the saved executable. Try a recheck of the upstream unlock program. The shelf compares deployed bytes, ignores only trailing zero padding and identifies the matching compiler version.
+3. In Prover, review **Fee conservation** in Lean and AnTT. A stored result disappears when the file changes. With the native toolchain configured, the worker can run fresh checks. Select **Lean SVM · Counter** for the compiled Lean example and binary certificate.
+4. In Compare, try 101 base units at 5,000 basis points. Rounding down gives 50 to the creator, rounding up gives 51. Both splits conserve the fee. The claim alone cannot select a rounding convention.
+
+## What's included
+
+| Desk | Capabilities |
+| --- | --- |
+| Compiler | Rattle WASM 0.4.0 and historical 0.1.0, 18 examples, assembly, hex, IDL, generated clients, download and opt-in devnet deployment |
+| Prover | Four paired Lean and AnTT models, translated declarations rechecked with both AnTT kernels, two Lean SVM builds, binary certificates, checker output, optional native reruns |
+| Compare | Exact fee splits, a bounded Rust pool calculator, compiler benchmarks and byte differences |
+| Verify | Local executable equality, program-data comparisons, public GitHub file import, upgrade authority and portable receipts |
+| Network | Mainnet and devnet reads, epoch, validators, reported versions, recent blocks, account activity and an optional M0 discovery client checkout |
+| Archive | Search and export example sources and saved devnet matches. Optional moderated team catalogue |
+| Agents | A local stdio MCP server with 19 tools and separate upstream connection instructions |
+
+### Checks and trust boundaries
+
+These are developer tools for research and devnet testing. A proof is scoped to the statement, definitions and premises shown in its log. The hand-written AnTT models are independent of the translated Lean declarations. The sBPF certificates apply to the two Lean builds and their respective compiler checks. They do not certify arbitrary Rattle output, an external compiler, wallet behavior or the chain. A stored record is unsigned. Only use records from a trusted checkout or rerun the checks.
+
+Network lookups use public Solana endpoints and may be throttled. The network's version counts are based on self-reported peer versions. Always review the wallet, full devnet genesis hash, program digest and rent estimate. Only a user signature can submit the deployment. A failed batch can leave accounts funded with test SOL. No payment, mainnet write or private key is required to use the developer tools.
+
+### Developer guides
+
+- [Native worker, Lean compiler, AnTT translation and Rattler](docs/native.md)
+- [Local MCP server](docs/agents.md)
+- [Optional team submissions](docs/catalogue.md)
+- [Third-party sources and notices](NOTICE.md)
+
+The native installer downloads pinned upstream projects. It is optional for browser compilation, stored evidence and read-only chain queries. The live project has no automatic background signing. Avoid storing private application keys or wallet files in this repository.
+
+## Test and build
+
+```sh
+npm test
+npm run build
+npx playwright install chromium
+# With npm run dev running in a separate terminal
+npm run test:browser
+```
+
+Use `npm run test:rpc` for optional public RPC checks. Run `npm run test:inspect` with JDK 21. After native setup, run `npm run test:worker`, `npm run proofs`, then `npm run kit` to refresh the downloadable kit. For a complete browser regression with the native service and live data, run `TEST_WORKER=1 TEST_RPC=1 npm run test:browser`. The test opens the deployment panel without signing. Tests use temporary directories under .build.
+
+`npm run build` writes a static production site to dist. Deploy it at the domain root so the compiler, records and photo paths resolve. Serve over HTTPS or loopback for the browser digest API. The Java catalogue and proof worker are separate optional processes. The proof worker must remain on loopback.
+
+## Source map
+
+TypeScript runs the album, worker messaging, network views, interface downloads and MCP transport. CSS defines the slide mounts, responsive contact sheet, CRT sweep and reduced-motion rules. Java 21 owns subprocess checks, pairing, binary inspection and catalogue moderation. Rust supplies the bounded integer models and interface generator. Lean and AnTT sources are kept beside their checked examples.

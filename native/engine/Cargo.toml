@@ -1,0 +1,14 @@
+[package]
+name = "mki-models"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Exact integer experiments for the MKI.AnTT workbench"
+[lib]
+crate-type = ["cdylib", "rlib"]
+[profile.release]
+opt-level = "s"
+overflow-checks = true
+lto = true
+panic = "abort"
+strip = true

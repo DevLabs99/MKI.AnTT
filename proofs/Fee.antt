@@ -1,0 +1,8 @@
+-- One split in natural base units. The remainder belongs to the treasury.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌≤◌
+from std.Path use ◌≡◌
+from native.Nat use sub-add_cancel
+
+pub feeConserved : (total creator : ℕ) → creator ≤ total →
+  total - creator + creator ≡ total
+feeConserved total creator cap = sub-add_cancel cap
