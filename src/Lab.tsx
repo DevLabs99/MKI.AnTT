@@ -1,49 +1,13 @@
 import { useEffect, useState, useRef } from 'react'
-import { models, parseClaim } from '../lab/models.mjs'
+import { models, parseClaim } from './models.mjs'
 import { save, type Build } from './program'
+import { asset } from './asset'
 import './lab.css'
 
+import ProofBench from './ProofBench'
+import type { Draft, Profile } from './invariants'
+import { identify, localWorker, submitJob, type Outcome } from './verification'
 export const endpoint = 'https://mki-lab-staging.up.railway.app'
-type Profile = keyof typeof models
-type Outcome = {
-  version: string
-  pass: boolean
-  generatedAt: string
-  requestHash: string
-  scope: string
-  action: string
-  proof?: { pass: boolean; claim: string; variables: string[]; lean: Check; antt: Check }
-  vm?: {
-    binaryHash: string
-    error?: string
-    pass: boolean
-    cases: {
-      pass: boolean
-      label: string
-      units: number
-      simulationUnits: number
-      expect: string
-      observed: string
-      logs: string[]
-      explanation: string
-    }[]
-    checks: { pass: boolean; label: string; actual: string | number; expected: string | number }[]
-    values: Record<string, string>
-  }
-  trace?: {
-    pass: boolean
-    missing?: string[]
-    comparisons?: { holds: boolean; left: string; op: string; right: string }[]
-  }
-}
-type Check = {
-  mode: string
-  pass: boolean
-  source: string
-  sourceHash: string
-  elapsedMs: number
-  log: string
-}
 let access = '',
   preferCloud =
     typeof window !== 'undefined' && !['localhost', '127.0.0.1'].includes(window.location.hostname)
@@ -74,12 +38,6 @@ function to64(input: Uint8Array) {
   for (let i = 0; i < input.length; i += 4096) text += String.fromCharCode(...input.subarray(i, i + 4096))
   return btoa(text)
 }
-async function sha(s: string) {
-  const data = new TextEncoder().encode(s)
-  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', data)), (b) =>
-    b.toString(16).padStart(2, '0'),
-  ).join('')
-}
 function Stamp({ ok }: { ok: boolean }) {
   return <strong className={ok ? 'labYes' : 'labNo'}>{ok ? 'PASS' : 'FAIL'}</strong>
 }
@@ -98,7 +56,8 @@ export default function Lab({ built, revision }: { built?: Build; revision?: str
   const [code, type] = useState(access)
   const pending = useRef<AbortController | undefined>(undefined)
   useEffect(() => () => pending.current?.abort(), [])
-  const url = cloud ? endpoint : 'http://127.0.0.1:41919'
+  const [batching, batch] = useState(false)
+  const url = cloud ? endpoint : localWorker
   const methods = { lean, antt }
   let preview: ReturnType<typeof parseClaim> | undefined,
     problem = ''
@@ -107,7 +66,15 @@ export default function Lab({ built, revision }: { built?: Build; revision?: str
   } catch (e) {
     problem = String(e)
   }
+  function apply(value: Draft) {
+    clear()
+    pick(value.profile)
+    edit(value.claim)
+    editLean(value.methods.lean)
+    editAnTT(value.methods.antt)
+  }
   function clear() {
+    batch(false)
     if (pending.current || record) mark(true)
     pending.current?.abort()
     pending.current = undefined
@@ -142,35 +109,15 @@ export default function Lab({ built, revision }: { built?: Build; revision?: str
           : {}),
         ...(action === 'simulate' ? {} : { claim, methods }),
       })
-      const response = await fetch(url + '/v1/check', {
-        method: 'POST',
-        redirect: 'error',
-        credentials: 'omit',
-        referrerPolicy: 'no-referrer',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(cloud ? { Authorization: 'Bearer ' + code.trim() } : {}),
-        },
+      const result = await submitJob(
+        url,
+        cloud ? code : '',
         body,
-        signal: current.signal,
-      })
-      const result = await response.json()
-      if (!response.ok || result.error)
-        throw Error(result.error || 'Service is starting. Try again shortly.')
-      if (
-        result.version !== '0.3.0' ||
-        result.requestHash !== (await sha(body)) ||
-        result.action !== action ||
-        (built && result.vm?.binaryHash !== built.hash)
+        { profile, claim, methods },
+        action,
+        current.signal,
+        built,
       )
-        throw Error('The response is for a different request or build.')
-      if (
-        action !== 'simulate' &&
-        (!preview ||
-          result.proof?.lean?.source !== preview.lean ||
-          result.proof?.antt?.source !== preview.antt)
-      )
-        throw Error('The returned statements differ from your preview.')
       if (pending.current === current) {
         show(result)
         mark(false)
@@ -220,196 +167,236 @@ export default function Lab({ built, revision }: { built?: Build; revision?: str
   }
   return (
     <div className="lab">
-      <div className="label">
-        {built ? 'Transaction lab' : 'New proof'}
-        <span>03 / {built ? 'LiteSVM' : 'Lean 4 + AnTT'}</span>
-      </div>
-      <label>
-        {built ? 'Test suite' : 'Start with a model'}
-        <select aria-label="Test suite" value={profile} onChange={(e) => select(e.target.value as Profile)}>
-          {profiles.map((k) => (
-            <option key={k} value={k}>
-              {built && k === 'custom' ? 'Custom instructions' : models[k].title}
-            </option>
-          ))}
-        </select>
-      </label>
-      {built && profile === 'custom' ? (
-        <>
-          <p>
-            Simulate a signed instruction in a fresh VM. Index 0 is the funded payer. Additional accounts
-            start at 1. Enter instruction data and expected account bytes in hexadecimal.
-          </p>
-          <textarea
-            aria-label="Custom fixture"
-            rows={9}
-            spellCheck={false}
-            value={test}
-            onChange={(e) => {
-              clear()
-              setTest(e.target.value)
-            }}
-          />
-          <details>
-            <summary>Fixture example</summary>
-            <pre>{fixture('counter.rt')}</pre>
-            <p>
-              Each account has an owner of program or system. Each instruction uses keys with index,
-              writable and signer flags. Expect success or reject. The optional after map checks account
-              bytes.
-            </p>
-          </details>
-        </>
-      ) : (
-        <>
+      <div className={!built ? 'intSplit' : 'intStack'}>
+        <div className="intInput">
+          <div className="label">
+            {built ? 'Transaction lab' : 'Model editor'}
+            <span>06 / {built ? 'LiteSVM' : 'Lean 4 + AnTT'}</span>
+          </div>
           <label>
-            Statement · natural numbers
-            <textarea
-              aria-label="Model statement"
-              rows={4}
-              spellCheck={false}
-              value={claim}
-              onChange={(e) => {
-                clear()
-                edit(e.target.value)
-              }}
-            />
+            {built ? 'Test suite' : 'Start with a model'}
+            <select
+              aria-label="Test suite"
+              value={profile}
+              onChange={(e) => select(e.target.value as Profile)}
+            >
+              {profiles.map((k) => (
+                <option key={k} value={k}>
+                  {built && k === 'custom' ? 'Custom instructions' : models[k].title}
+                </option>
+              ))}
+            </select>
           </label>
-          <p>
-            Write one premise per line, then <code className="inline">=&gt;</code> and a conclusion. Use +,
-            = and &lt;=.{' '}
-            {built ? 'All variables must match observed account values for a trace check.' : ''}
-          </p>
-          <details>
-            <summary>Proof scripts &amp; exact source</summary>
-            <p>
-              Only bounded arithmetic claims reach the native tools. Leave scripts empty for automatic
-              proofs. For unrestricted code, use the trusted local CLI.
-            </p>
-            <label>
-              Lean 4 script
-              <input
-                aria-label="Lean script"
-                placeholder="by omega"
-                value={lean}
+          {built && profile === 'custom' ? (
+            <>
+              <p>
+                Simulate a signed instruction in a fresh VM. Index 0 is the funded payer. Additional
+                accounts start at 1. Enter instruction data and expected account bytes in hexadecimal.
+              </p>
+              <textarea
+                aria-label="Custom fixture"
+                rows={9}
+                spellCheck={false}
+                value={test}
                 onChange={(e) => {
                   clear()
-                  editLean(e.target.value)
+                  setTest(e.target.value)
                 }}
               />
-            </label>
+              <details>
+                <summary>Fixture example</summary>
+                <pre>{fixture('counter.rt')}</pre>
+                <p>
+                  Each account has an owner of program or system. Each instruction uses keys with index,
+                  writable and signer flags. Expect success or reject. The optional after map checks account
+                  bytes.
+                </p>
+              </details>
+            </>
+          ) : (
+            <>
+              <label>
+                Statement · natural numbers
+                <textarea
+                  aria-label="Model statement"
+                  rows={4}
+                  spellCheck={false}
+                  value={claim}
+                  onChange={(e) => {
+                    clear()
+                    edit(e.target.value)
+                  }}
+                />
+              </label>
+              <p>
+                Write one premise per line, then <code className="inline">=&gt;</code> and a conclusion. Use
+                +, = and &lt;=.{' '}
+                {built ? 'All variables must match observed account values for a trace check.' : ''}
+              </p>
+              <details>
+                <summary>Proof scripts &amp; exact source</summary>
+                <p>
+                  Only bounded arithmetic claims reach the native tools. Leave scripts empty for automatic
+                  proofs. For unrestricted code, use the trusted local CLI.
+                </p>
+                <label>
+                  Lean 4 script
+                  <input
+                    aria-label="Lean script"
+                    maxLength={80}
+                    placeholder="by omega"
+                    value={lean}
+                    onChange={(e) => {
+                      clear()
+                      editLean(e.target.value)
+                    }}
+                  />
+                </label>
+                <label>
+                  AnTT proof term
+                  <input
+                    aria-label="AnTT proof term"
+                    maxLength={80}
+                    placeholder={preview?.methods.antt || 'omega'}
+                    value={antt}
+                    onChange={(e) => {
+                      clear()
+                      editAnTT(e.target.value)
+                    }}
+                  />
+                </label>
+                <p>
+                  Premises are h0 through h3. Lean also accepts by rfl, by simp, by decide and by exact h0.
+                  AnTT accepts an individual hypothesis or omega applied to the premises.
+                </p>
+                {preview && (
+                  <>
+                    <code>
+                      {preview.variables.map((n: string, i: number) => 'v' + i + ' = ' + n).join(' · ')}
+                    </code>
+                    <pre>{preview.lean}</pre>
+                    <pre>{preview.antt}</pre>
+                  </>
+                )}
+              </details>
+              {problem && <p role="alert">{problem}</p>}
+            </>
+          )}
+          <div className="row labControls">
             <label>
-              AnTT proof term
-              <input
-                aria-label="AnTT proof term"
-                placeholder={preview?.methods.antt || 'omega'}
-                value={antt}
+              Worker
+              <select
+                aria-label="Worker location"
+                value={cloud ? 'cloud' : 'local'}
                 onChange={(e) => {
                   clear()
-                  editAnTT(e.target.value)
+                  preferCloud = e.target.value === 'cloud'
+                  toggle(preferCloud)
                 }}
-              />
+              >
+                <option value="cloud">Railway · staging</option>
+                <option value="local">Local · 41919</option>
+              </select>
             </label>
-            <p>
-              Premises are h0 through h3. Lean also accepts by rfl, by simp, by decide and by exact h0. AnTT
-              accepts an individual hypothesis or omega applied to the premises.
-            </p>
-            {preview && (
-              <>
-                <code>
-                  {preview.variables.map((n: string, i: number) => 'v' + i + ' = ' + n).join(' · ')}
-                </code>
-                <pre>{preview.lean}</pre>
-                <pre>{preview.antt}</pre>
-              </>
+            {cloud && (
+              <label>
+                Access code
+                <input
+                  type="password"
+                  aria-label="Staging access code"
+                  autoComplete="off"
+                  value={code}
+                  onChange={(e) => {
+                    clear()
+                    type(e.target.value)
+                    access = ''
+                  }}
+                />
+              </label>
             )}
-          </details>
-          {problem && <p role="alert">{problem}</p>}
-        </>
-      )}
-      <div className="row labControls">
-        <label>
-          Worker
-          <select
-            aria-label="Worker location"
-            value={cloud ? 'cloud' : 'local'}
-            onChange={(e) => {
-              clear()
-              preferCloud = e.target.value === 'cloud'
-              toggle(preferCloud)
-            }}
-          >
-            <option value="cloud">Railway · staging</option>
-            <option value="local">Local · 41919</option>
-          </select>
-        </label>
-        {cloud && (
-          <label>
-            Access code
-            <input
-              type="password"
-              aria-label="Staging access code"
-              autoComplete="off"
-              value={code}
-              onChange={(e) => {
-                clear()
-                type(e.target.value)
-                access = ''
-              }}
-            />
-          </label>
-        )}
-      </div>
-      {cloud ? (
-        <p>
-          The private worker receives{' '}
-          {built
-            ? 'the compiled binary, test inputs and selected statement'
-            : 'your statement and proof terms'}{' '}
-          only when you run a check. Use MKI_ACCESS_CODE from Railway. The code stays in this tab’s memory.
-        </p>
-      ) : (
-        <details>
-          <summary>Start the local worker</summary>
-          <pre>npm run lab:prepare{'\n'}npm run lab</pre>
-          <p>
-            Source the native environment before launching the worker for proofs. Simulation also works
-            without native proof tools.
-          </p>
-        </details>
-      )}
-      <div className="row labButtons">
-        {built && (
-          <button disabled={!!busy || (cloud && !code.trim())} onClick={() => request('simulate')}>
-            Simulate
-          </button>
-        )}
+          </div>
+          {cloud ? (
+            <p>
+              The private worker receives{' '}
+              {built
+                ? 'the compiled binary, test inputs and selected statement'
+                : 'your statement and proof terms'}{' '}
+              only when you run a check. Use MKI_ACCESS_CODE from Railway. The code stays in this tab’s
+              memory.
+            </p>
+          ) : (
+            <details>
+              <summary>Start the local worker</summary>
+              <p>
+                Load the native environment in the private checkout for proofs. Simulation can run without
+                it.
+              </p>
+              <pre>npm run lab:prepare{'\n'}npm run lab</pre>
+              {!built && (
+                <>
+                  <p>
+                    For model proofs only, use the downloaded{' '}
+                    <a href={asset('/mki-tools.zip')} download="mki-tools.zip">
+                      tools kit
+                    </a>{' '}
+                    with Node 24, Lean 4 and AnTT. Open the workbench locally on port 5173.
+                  </p>
+                  <pre>source .tools/env{'\n'}node scripts/proof-worker.mjs</pre>
+                </>
+              )}
+            </details>
+          )}
+          <div className="row labButtons">
+            {built && (
+              <button
+                disabled={batching || !!busy || (cloud && !code.trim())}
+                onClick={() => request('simulate')}
+              >
+                Simulate
+              </button>
+            )}
+            {(!built || profile !== 'custom') && (
+              <button
+                className="action"
+                disabled={batching || !!busy || !!problem || (cloud && !code.trim())}
+                onClick={() => request(built ? 'check' : 'proof')}
+              >
+                {built ? 'Run suite' : 'Check both proofs'}
+              </button>
+            )}
+            {busy && <button onClick={clear}>Cancel</button>}
+          </div>
+          {busy && (
+            <p role="status">
+              Running{' '}
+              {busy === 'proof'
+                ? 'both checkers'
+                : busy === 'simulate'
+                  ? 'the simulation'
+                  : 'the VM and both checkers'}
+              …
+            </p>
+          )}
+          {error && <p role="alert">{error}</p>}
+          {stale && !busy && !error && (
+            <p role="status">Inputs changed or run cancelled. Run the checks again.</p>
+          )}
+        </div>
         {(!built || profile !== 'custom') && (
-          <button
-            className="action"
-            disabled={!!busy || !!problem || (cloud && !code.trim())}
-            onClick={() => request(built ? 'check' : 'proof')}
-          >
-            {built ? 'Run suite' : 'Check both proofs'}
-          </button>
+          <ProofBench
+            draft={{ profile, claim, methods }}
+            parsed={preview}
+            worker={url}
+            record={record}
+            build={identify(built)}
+            apply={apply}
+            stale={stale}
+            code={cloud ? code : ''}
+            busy={batching ? 'batch' : busy}
+            batch={batch}
+          />
         )}
-        {busy && <button onClick={clear}>Cancel</button>}
       </div>
-      {busy && (
-        <p role="status">
-          Running{' '}
-          {busy === 'proof'
-            ? 'both checkers'
-            : busy === 'simulate'
-              ? 'the simulation'
-              : 'the VM and both checkers'}
-          …
-        </p>
-      )}
-      {error && <p role="alert">{error}</p>}
-      {stale && !busy && !error && (
-        <p role="status">Inputs changed or run cancelled. Run the checks again.</p>
-      )}
       {record && (
         <div className="labReport" aria-live="polite">
           <div className="row">
@@ -453,6 +440,7 @@ export default function Lab({ built, revision }: { built?: Build; revision?: str
             </>
           )}
           {record.proof &&
+            built &&
             [record.proof.lean, record.proof.antt].map((p) => (
               <details key={p.mode}>
                 <summary>

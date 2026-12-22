@@ -4,13 +4,18 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p .build public
 file=".build/mki-tools-$$.zip"
-trap 'rm -f "$file"' EXIT
+stage=$(mktemp -d .build/kit-XXXXXXXX)
+trap 'rm -f "$file"; rm -rf "$stage"' EXIT
 zip -qX "$file" NOTICE.md .gitignore package.json package-lock.json \
   docs/*.md native/engine/{Cargo.toml,Cargo.lock,src/lib.rs} \
   native/client/{Cargo.toml,Cargo.lock,build.rs,src/lib.rs} native/java/src/*.java \
   proofs/*.{lean,antt} proofs/programs/*.lean public/proofs/index.json \
   public/licenses/*.txt public/engine/{examples.json,rattlec.wasm,interfaces.wasm,models.wasm,rattle_svm-0.1.0.wasm} \
-  scripts/{mki,accept.mts,bridge.sh,wasm.sh,registry.mjs,native-setup.sh,discovery.sh,rattler.sh} \
-  tests/{inspect,interfaces,rpc,tools,worker,catalogue}.mjs src/{interfaces.ts,mki-sdk.ts,vendor/rattlec.js} agents/mki.mts
+  scripts/{mki,accept.mts,bridge.sh,wasm.sh,registry.mjs,native-setup.sh,discovery.sh,rattler.sh,proof-worker.mjs} \
+  tests/{inspect,interfaces,rpc,tools,worker,catalogue,paired-checks}.mjs src/{interfaces.ts,mki-sdk.ts,vendor/rattlec.js} agents/mki.mts
+# Only the shared parser is needed in the proof-only download.
+mkdir "$stage/src"
+cp lab/models.mjs "$stage/src/models.mjs"
+(cd "$stage" && zip -qX "../../$file" src/models.mjs)
 unzip -tq "$file"
 mv "$file" public/mki-tools.zip

@@ -183,6 +183,80 @@ async function ready(url) {
     console.log(
       'Dual proof, successful and false escrow traces, report download, restricted syntax, mobile layout passed',
     )
+    // Keep the batch checks local so staging runs do not send additional jobs.
+    if (!remote) {
+      assert.equal(new URL(p.url()).hash, '#prover?view=lab')
+      await p.reload()
+      await worker()
+      const check = (text) => p.getByText(text, { exact: true }).first().waitFor({ timeout: 85000 })
+      const claim = field('Model statement')
+      const baseline = await claim.inputValue()
+      await btn('Check both proofs').click()
+      await check('Both passed')
+      await btn('Save version').click()
+      await p.getByText(/as the comparison baseline/).waitFor()
+      await claim.fill('prior + delta = current\n=> current <= prior')
+      await btn('Proof Diff').click()
+      await check('Conclusion')
+      await check('Recheck needed')
+      await btn('Regression Lab').click()
+      await btn('Search for counterexamples').click()
+      await check('Counterexample found')
+      await btn('Proof Diff').click()
+      await btn('Restore claim and methods').click()
+      assert.equal(await claim.inputValue(), baseline)
+      await btn('Invariant Generator').click()
+      await btn('Use delta <= current').click()
+      assert.match(await claim.inputValue(), /=> delta <= current/)
+      await btn('Verification Passport').click()
+      const [passport] = await Promise.all([
+        p.waitForEvent('download'),
+        btn('Export draft passport ↓').click(),
+      ])
+      const raw = fs.readFileSync(await passport.path(), 'utf8')
+      const upload = (text) =>
+        field('Import passport').setInputFiles({
+          name: 'model.json',
+          mimeType: 'application/json',
+          buffer: Buffer.from(text),
+        })
+      await upload(raw)
+      await check('Checksum matched · unsigned record')
+      await btn('Load for recheck').click()
+      assert.equal(await btn('Report JSON ↓').count(), 0)
+      await btn('Verification Passport').click()
+      await upload(raw.replace('delta', 'amount'))
+      await p.getByText(/Import rejected/).waitFor()
+      await p.reload()
+      await worker()
+      await btn('Proof Monitor').click()
+      await p.getByText(/1 \/ 12 saved/).waitFor()
+      await btn('Regression Lab').click()
+      await btn('Run 5 built-ins').click()
+      const rows = p.locator('.intReplay')
+      await rows.filter({ hasText: 'multisig · Unchanged · Both passed' }).waitFor({ timeout: 160000 })
+      assert.equal(await rows.filter({ hasText: 'Unchanged · Both passed' }).count(), 5)
+      await btn('Replay saved (1)').click()
+      await rows.filter({ hasText: 'Unchanged · Both passed' }).waitFor({ timeout: 85000 })
+      await btn('Dual Checker').click()
+      await p.getByText('Proof scripts & exact source', { exact: true }).click()
+      await field('Lean script').fill('by rfl')
+      await btn('Check both proofs').click()
+      await check('Disagreement')
+      await p.setViewportSize({ width: 375, height: 810 })
+      for (const tab of [
+        'Proof Monitor',
+        'Verification Passport',
+        'Regression Lab',
+        'Invariant Generator',
+        'Proof Diff',
+        'Dual Checker',
+      ]) {
+        await btn(tab).click()
+        await overflow()
+      }
+      console.log('Verification panels, counterexample, passport, replay and checker disagreement passed')
+    }
     assert.deepEqual(errors, [])
   } catch (e) {
     if (p) console.error((await p.locator('body').innerText()).slice(-690))

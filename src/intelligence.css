@@ -1,0 +1,250 @@
+.intSplit {
+  display: grid;
+  grid-template-columns: minmax(0, 0.91fr) minmax(0, 1.09fr);
+  gap: clamp(18px, 2.3vw, 34px);
+  align-items: start;
+}
+.intInput,
+.intBench,
+.intBody,
+.intStack {
+  min-width: 0;
+}
+.intStack .intBench {
+  margin-top: 22px;
+}
+.intBench {
+  border: 1px solid #344453;
+  background: linear-gradient(150deg, #111d28, #0a0e14 67%);
+  container-type: inline-size;
+}
+.intBench :is(.intBar, .intCandidate) {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.intBench .intBar {
+  padding: 16px;
+  background: repeating-linear-gradient(0deg, #1b405024, #1b405024 1px, transparent 1px, transparent 4px);
+  border-bottom: 1px solid #304051;
+}
+.intKicker,
+.intBench .intChange small,
+.intBench .intCheck span {
+  display: block;
+  font: 11px/1.4 var(--stamp);
+  letter-spacing: 0.04em;
+  color: #9eb4ca;
+}
+.intBar strong {
+  display: block;
+  font: 31px/1 var(--pixel);
+  margin-top: 4px;
+}
+.intBench [data-flag='ok'] {
+  color: #99edbc;
+}
+.intBench [data-flag='bad'],
+.intBench [data-alert='true'],
+.intBench [data-alert='true'] summary {
+  color: #ffaba3;
+}
+.intBench [data-flag='warn'] {
+  color: #f7d18f;
+}
+.desk .intBench button {
+  font:
+    12px/1.45 'IBM Plex Mono',
+    monospace;
+  padding: 8px 10px;
+  min-height: 36px;
+}
+.intBench .intGrid {
+  padding: 14px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.desk .intGrid button {
+  background: #0b1118;
+  color: #b8c8d9;
+  border-color: #2a394a;
+  justify-content: start;
+  text-align: left;
+  gap: 9px;
+}
+.intGrid button svg {
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+}
+.desk .intGrid button:hover {
+  border-color: var(--blue);
+}
+.desk .intGrid button[aria-pressed='true'] {
+  color: #c9e5ff;
+  border-color: #79abd8;
+  background: #162e44;
+  box-shadow: inset 3px 0 #9bcffb;
+}
+.intBench > p,
+.intBench > .row {
+  margin: 8px 16px;
+}
+.intBench .intBody {
+  padding: 4px 16px 16px;
+}
+.desk .intBody h3 {
+  margin: 0 0 8px;
+  font: 30px/1.1 var(--pixel);
+  color: #f3f6fc;
+}
+.desk .intBody h3:not(:first-child) {
+  margin-top: 18px;
+}
+.intBench p,
+.intBody small {
+  font-size: 12px;
+  line-height: 1.6;
+}
+.intBody small {
+  color: var(--muted);
+  display: block;
+}
+.intBench .intDuo,
+.intValues {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+.intCheck,
+.intSample,
+.intFinding {
+  background: #080c11;
+  border: 1px solid #283848;
+  padding: 12px;
+}
+.intCheck b {
+  display: block;
+  font: 26px/1.2 var(--pixel);
+}
+.desk .intBench .intDrift {
+  border: 0;
+  border-bottom: 1px solid #53422a;
+  color: #f6ce8b;
+  background: #2d2314;
+  width: 100%;
+}
+.desk .intBench .intCandidate,
+.intHistory,
+.intChange {
+  border-top: 1px solid #2a3644;
+  padding: 12px 0;
+  font-size: 13px;
+}
+.intCandidate > div {
+  flex: 1 1 190px;
+}
+.desk .intCandidate p,
+.intFinding p {
+  margin: 4px 0;
+}
+.intChange code {
+  margin: 3px 0;
+  padding: 5px 8px;
+  background: #16231e;
+  color: #aeffcc;
+  white-space: pre-wrap;
+}
+.intChange code:first-of-type:not(:last-child) {
+  background: #2d191d;
+  color: #ffc4b8;
+}
+.intBench .intSample {
+  font-size: 12px;
+}
+.intBench .intValues label {
+  margin: 0;
+}
+.intBench .intFinding {
+  margin-top: 12px;
+}
+.intBench .intWatch {
+  margin-top: 12px;
+  padding-top: 16px;
+  border-top: 1px solid #344453;
+}
+.intBench .intHistory .row {
+  margin-bottom: 2px;
+}
+.intBench select {
+  min-width: 0;
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+.intBench input[type='file'] {
+  font-size: 12px;
+  padding: 9px;
+}
+.intBench input::file-selector-button {
+  background: #18283a;
+  border: 1px solid #374d63;
+  color: #c9e5ff;
+  font:
+    12px 'IBM Plex Mono',
+    monospace;
+  padding: 6px 9px;
+  margin-right: 10px;
+  cursor: pointer;
+}
+.desk .intLaunch {
+  margin-bottom: 15px;
+  padding: 12px 16px;
+  border-left: 3px solid #87b7e3;
+  background: #101923;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.intLaunch span {
+  font-size: 12px;
+  color: #b3bfd0;
+  flex: 1 1 250px;
+}
+.intLaunch a {
+  white-space: nowrap;
+  font-size: 13px;
+}
+@container (max-width:416px) {
+  .intBench .intGrid {
+    grid-template-columns: 1fr;
+    padding: 10px;
+  }
+  .intBench .intGrid button {
+    padding: 8px 12px;
+  }
+  .intBench .intBody {
+    padding: 6px 12px 12px;
+  }
+  .intBench .intBar {
+    padding: 12px;
+  }
+  .intBench .intCheck {
+    padding: 8px;
+  }
+  .intCheck b {
+    font-size: 22px;
+  }
+}
+@media (max-width: 940px) {
+  .intSplit {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .intBench .intGrid button {
+    min-height: 42px;
+  }
+}

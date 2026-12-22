@@ -279,6 +279,23 @@ function Docs() {
         , read docs/native.md, then pair the Java worker. Treat custom Lean code as executable code. Keep
         the local worker off the public internet. Use a clean environment without credentials.
       </p>
+      <h3>Verification lab · 0.6.0</h3>
+      <p>
+        Open <a href="#prover?view=lab">Custom proof</a> or a named Compiler suite under Test &amp; prove.
+        Save a version to use as your baseline. Invariant Generator suggests goals from the premises. Proof
+        Diff compares the goal, assumptions, methods and build hashes. Dual Checker shows the generated code
+        and separate results from Lean 4 and AnTT.
+      </p>
+      <p>
+        Try changing the counter goal to current &lt;= prior. Search for a counterexample in Regression Lab,
+        then restore the original goal in Proof Diff. Replay checks the five built-in models or up to twelve
+        saved versions using the selected worker. Sampling runs locally and is not a proof.
+      </p>
+      <p>
+        Proof Monitor tracks drift and can watch a devnet program while open. Verification Passport exports
+        a portable, unsigned snapshot. Imported outcomes are historical. Recheck the claim and verify
+        program bytes separately. Saved versions stay in this browser until removed.
+      </p>
       <h3>03 · Compare policies</h3>
       <p>
         Open <a href="#compare">Compare</a> to see how two valid fee distributions can disagree by a single
@@ -342,17 +359,31 @@ function Docs() {
   )
 }
 function Switchboard({ data }: { data?: Files }) {
-  const [second, pick] = useState(false)
+  const [second, pick] = useState(() => !data && location.hash.endsWith('?view=lab'))
+  useEffect(() => {
+    function update() {
+      if (!data) pick(location.hash.endsWith('?view=lab'))
+    }
+    window.addEventListener('hashchange', update)
+    return () => window.removeEventListener('hashchange', update)
+  }, [data])
   const options = data ? ['Examples', 'Project files'] : ['Proof library', 'Custom proof']
   return (
     <>
       <div className="labNav">
         {options.map((name, i) => (
-          <button key={name} aria-pressed={second === !!i} onClick={() => pick(!!i)}>
+          <button
+            key={name}
+            aria-pressed={second === !!i}
+            onClick={() => {
+              pick(!!i)
+              if (!data) history.replaceState(history.state, '', i ? '#prover?view=lab' : '#prover')
+            }}
+          >
             {name}
           </button>
         ))}
-        <small>{data ? 'Rattle 0.4.0 / LiteSVM' : 'Lean 4 / AnTT'}</small>
+        <small>{data ? 'Rattle 0.4.0 / LiteSVM' : 'Verification lab · 0.6.0'}</small>
       </div>
       {data ? (
         second ? (
@@ -365,7 +396,14 @@ function Switchboard({ data }: { data?: Files }) {
           <Lab />
         </section>
       ) : (
-        <ProofStudio />
+        <>
+          <div className="intLaunch">
+            <b>Verification lab</b>
+            <span>Generate invariants, compare proof versions and replay saved checks.</span>
+            <a href="#prover?view=lab">Open lab ↗</a>
+          </div>
+          <ProofStudio />
+        </>
       )}
     </>
   )

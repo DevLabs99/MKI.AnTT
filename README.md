@@ -1,8 +1,10 @@
-# [MKI.AnTT] · 0.5.0
+# [MKI.AnTT] · 0.6.0
 
 A darkroom for Solana development. Flick through seven photographs, compile a Rattle program, check a theorem and compare the build with bytes on devnet. The portable edition runs locally. The full source includes the Java worker, Rust modules, Lean 4 and AnTT examples, MCP server and optional team catalogue.
 
 ## What changed
+
+Version 0.6 brings the [verification lab](docs/verification.md) to Prover. Generate candidate invariants from premises, look for counterexamples and check the same claim with Lean 4 and AnTT. Save a baseline to compare changes, replay a regression suite and export an unsigned verification passport. The optional devnet monitor flags changes to a program while the panel is open.
 
 Version 0.5 adds a persistent SQLite community directory with approval and withdrawal, a read-only HTTP API, nine hosted MCP tools, a downloadable TypeScript client and network analytics. Version 0.4 adds wallet-reviewed devnet invocation, upgrades, authority transfer, resumable buffers and automatic byte comparison. See the [deployment and service guide](docs/release.md) for setup, recovery and tests.
 
@@ -46,6 +48,7 @@ The browser uses PublicNode for mainnet and the public Solana RPC for devnet. Ne
 
 ### Developer guides
 
+- [Verification lab, local proofs and devnet monitoring](docs/verification.md)
 - [Native worker, Lean compiler, AnTT translation and Rattler](docs/native.md)
 - [Devnet lifecycle, community API and hosted MCP](docs/release.md)
 - [Local MCP server](docs/agents.md)
@@ -58,7 +61,9 @@ The native installer downloads pinned upstream projects. It is optional for brow
 
 ```sh
 npm test
+node --test tests/verification.mjs
 npm run lab:prepare
+npm run test:lab
 npm run test:deploy
 npm run test:community
 npm run build
@@ -68,7 +73,7 @@ npm run test:flows
 npm run test:browser
 ```
 
-Use `npm run test:rpc` for optional public RPC checks. Run `npm run test:inspect` with JDK 21. After native setup, run `npm run test:worker`, `npm run proofs`, then `npm run kit` to refresh the downloadable kit. For a complete browser regression with the native service and live data, run `TEST_WORKER=1 TEST_RPC=1 npm run test:browser`. The test opens the deployment panel without signing. Tests use temporary directories under .build.
+Use `npm run test:rpc` for optional public RPC checks. Run `npm run test:inspect` with JDK 21. After native setup, run `node tests/paired-checks.mjs`, `npm run test:worker`, `npm run proofs`, then `npm run kit` to refresh the downloadable kit. For a complete browser regression with the native service and live data, run `TEST_WORKER=1 TEST_RPC=1 npm run test:browser`. The test opens the deployment panel without signing. Tests use temporary directories under .build.
 
 `npm run build` writes a static production site to dist. Deploy it at the domain root so the compiler, records and photo paths resolve. Serve over HTTPS or loopback for the browser digest API. The Java catalogue, Java proof worker and transaction lab are separate processes. The proof worker must remain on loopback.
 

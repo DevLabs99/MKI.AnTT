@@ -1,6 +1,6 @@
 {
   "name": "mki-antt",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "description": "A Solana workbench for Rattle, Lean 4 and AnTT",
@@ -32,7 +32,8 @@
     "test:community": "node tests/community.mjs",
     "test:clients": "node tests/clients.mjs",
     "test:flows": "node tests/flows.mjs",
-    "test:http": "node tests/http.mjs"
+    "test:http": "node tests/http.mjs",
+    "proof:local": "node scripts/proof-worker.mjs"
   },
   "dependencies": {
     "@fontsource/ibm-plex-mono": "^5.2.0",
