@@ -50,6 +50,8 @@ The browser uses PublicNode for mainnet and the public Solana RPC for devnet. Ne
 
 ### Developer guides
 
+[Browse by task](docs/README.md) or go straight to [release checks and build locks](docs/release-checks.md).
+
 - [Verification lab, local proofs and devnet monitoring](docs/verification.md)
 - [Native worker, Lean compiler, AnTT translation and Rattler](docs/native.md)
 - [Devnet lifecycle, community API and hosted MCP](docs/release.md)
@@ -82,4 +84,8 @@ Use `npm run test:rpc` for optional public RPC checks. Run `npm run test:inspect
 
 ## Source map
 
-TypeScript runs the album, worker messaging, network views, interface downloads and MCP transport. CSS defines the slide mounts, responsive contact sheet, CRT sweep and reduced-motion rules. Java 21 owns subprocess checks, pairing, binary inspection and catalogue moderation. Rust supplies the bounded integer models and interface generator. Lean and AnTT sources are kept beside their checked examples.
+| Follow a workflow | Where to look |
+| --- | --- |
+| Build a program | [Browser and compiler worker](src/README.md) · [Local MCP client example](agents/README.md) |
+| Examine a result | [Transaction lab](lab/README.md) · [Lean and AnTT proofs](proofs/README.md) · [Stored evidence](public/README.md) |
+| Work on the toolchain | [Rust and Java](native/README.md) · [Regression tests](tests/README.md) · [Build scripts](scripts/README.md) |
