@@ -3,7 +3,7 @@
   "version": "0.7.0",
   "private": true,
   "type": "module",
-  "description": "A Solana workbench for Rattle, Lean 4 and AnTT",
+  "description": "Compile Rattle programs for Solana, test them in LiteSVM and check models with Lean 4 and AnTT.",
   "engines": {
     "node": ">=22.18.0"
   },
