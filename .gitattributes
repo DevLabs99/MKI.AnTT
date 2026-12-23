@@ -1,7 +1,10 @@
+# Normalize text while preserving images, compilers and download archives byte for byte.
 * text=auto eol=lf
 *.webp binary
 *.wasm binary
 *.zip binary
+
+# Distinguish upstream sources and generated files in GitHub language statistics.
 src/vendor/* linguist-vendored
 public/proofs/index.json linguist-generated
 public/engine/examples.json linguist-vendored
