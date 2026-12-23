@@ -2,19 +2,21 @@
   "compilerOptions": {
     "target": "ES2022",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
-    "allowJs": true,
-    "checkJs": false,
-    "strict": true,
+    "types": ["vite/client", "node"],
+    "jsx": "react-jsx",
+
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
+    "paths": { "@/*": ["./src/*"] },
+
+    "allowJs": true,
+    "checkJs": false,
+    "strict": true,
     "isolatedModules": true,
     "noEmit": true,
-    "jsx": "react-jsx",
-    "skipLibCheck": true,
-    "types": ["vite/client", "node"],
-    "paths": { "@/*": ["./src/*"] }
+    "skipLibCheck": true
   },
   "include": ["src", "agents", "vite.config.ts"]
 }
