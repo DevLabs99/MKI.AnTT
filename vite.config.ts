@@ -6,6 +6,7 @@ export default defineConfig({
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   build: { target: 'es2022' },
   server: {
+    // The optional Java team catalogue listens on 41918. The lab uses its own origin on 41919.
     proxy:
       process.env.VITE_TEAM_CATALOGUE === '1' ? { '/api/catalogue': 'http://127.0.0.1:41918' } : undefined,
     fs: {
