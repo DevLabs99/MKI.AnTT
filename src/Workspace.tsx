@@ -1,3 +1,4 @@
+import { ReleasePanel } from './Release'
 import { useEffect, useRef, useState, lazy, Suspense } from 'react'
 import {
   archive,
@@ -15,7 +16,7 @@ import { compile, save, hexdump, type Build, type Files } from './program'
 import Lab from './Lab'
 import InterfacesPanel from './InterfacesPanel'
 const Devnet = lazy(() => import('./Devnet'))
-const modes = ['Test & prove', 'Assembly', 'Hex', 'IDL & client', 'Deploy']
+const modes = ['Test & prove', 'Assembly', 'Hex', 'IDL & client', 'Deploy', 'Check release']
 export default function Workspace({ data }: { data: Files }) {
   const [p, commit] = useState<Project>(starter)
   const [active, focus] = useState(p.entry)
@@ -347,7 +348,18 @@ export default function Workspace({ data }: { data: Files }) {
           <div hidden={tab !== 0}>
             <Lab built={result} revision={p.revision} />
           </div>
-          {tab === 1 ? (
+          {tab === 5 ? (
+            <ReleasePanel
+              key={result.manifest?.inputHash}
+              input={{
+                name: p.entry,
+                source: textOf(p.files[p.entry])!,
+                lib: sources(p, data.lib),
+                version: result.version,
+              }}
+              built={result}
+            />
+          ) : tab === 1 ? (
             <pre>{result.asm}</pre>
           ) : tab === 2 ? (
             <pre>{hexdump(result.so)}</pre>

@@ -10,7 +10,14 @@ export type Build = {
   name: string
 }
 declare const MKI_WORKER: string | undefined
-export async function compile(name: string, source: string, lib: Files['lib'], version = '0.4.0') {
+export async function compile(
+  name: string,
+  source: string,
+  lib: Files['lib'],
+  version = '0.4.0',
+  signal?: AbortSignal,
+) {
+  signal?.throwIfAborted()
   if (!source.trim() || source.length > 131072)
     throw Error('Enter 1 to 131,072 characters of Rattle source.')
   const job =
@@ -19,9 +26,15 @@ export async function compile(name: string, source: string, lib: Files['lib'], v
       : new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
   return new Promise<Build>((resolve, reject) => {
     const close = () => {
+      signal?.removeEventListener('abort', cancel)
       job.terminate()
       clearTimeout(timeout)
     }
+    const cancel = () => {
+      close()
+      reject(signal?.reason ?? Error('Build stopped.'))
+    }
+    signal?.addEventListener('abort', cancel, { once: true })
     const timeout = setTimeout(() => {
       close()
       reject(Error('Build exceeded 30 s'))

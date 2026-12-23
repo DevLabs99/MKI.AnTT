@@ -1,8 +1,10 @@
-# [MKI.AnTT] · 0.6.0
+# [MKI.AnTT] · 0.7.0
 
 A darkroom for Solana development. Flick through seven photographs, compile a Rattle program, check a theorem and compare the build with bytes on devnet. The portable edition runs locally. The full source includes the Java worker, Rust modules, Lean 4 and AnTT examples, MCP server and optional team catalogue.
 
 ## What changed
+
+Version 0.7 adds [Release checks](docs/release-checks.md). Open Compiler → Release checks and switch the counter to **Always add 1**. Inspect the failed premise alongside both passing proofs. Compare an executable or build lock with a fresh build, then run the same checks in CI. Use `node scripts/release.mjs --all --reference` to reproduce all 18 examples offline.
 
 Version 0.6 brings the [verification lab](docs/verification.md) to Prover. Generate candidate invariants from premises, look for counterexamples and check the same claim with Lean 4 and AnTT. Save a baseline to compare changes, replay a regression suite and export an unsigned verification passport. The optional devnet monitor flags changes to a program while the panel is open.
 
@@ -62,6 +64,7 @@ The native installer downloads pinned upstream projects. It is optional for brow
 ```sh
 npm test
 node --test tests/verification.mjs
+npm run test:replay
 npm run lab:prepare
 npm run test:lab
 npm run test:deploy

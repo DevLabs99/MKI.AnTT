@@ -1,3 +1,4 @@
+import ReleaseRoom from './Release'
 import { asset } from './asset'
 import { useState, useEffect } from 'react'
 import ProofStudio from './ProofStudio'
@@ -279,6 +280,17 @@ function Docs() {
         , read docs/native.md, then pair the Java worker. Treat custom Lean code as executable code. Keep
         the local worker off the public internet. Use a clean environment without credentials.
       </p>
+      <h3>Release checks · 0.7.0</h3>
+      <p>
+        Open <a href="#compiler?view=release">Release checks</a> and switch the counter to Always add 1.
+        Compare the program state with each premise and the conclusion. Recorded samples use the exact
+        bundled inputs. Run live suite sends the compiled program and claim to your chosen lab.
+      </p>
+      <p>
+        Use Check release after compiling your own example or project. Export a lock, then load it
+        beside a later build to find changed files. Compare a .so locally to locate the first differing byte.
+        The tools download includes the same checks for CI under scripts/release.mjs.
+      </p>
       <h3>Verification lab · 0.6.0</h3>
       <p>
         Open <a href="#prover?view=lab">Custom proof</a> or a named Compiler suite under Test &amp; prove.
@@ -359,25 +371,36 @@ function Docs() {
   )
 }
 function Switchboard({ data }: { data?: Files }) {
-  const [second, pick] = useState(() => !data && location.hash.endsWith('?view=lab'))
+  const current = () =>
+    data
+      ? location.hash.endsWith('?view=release')
+        ? 2
+        : location.hash.endsWith('?view=project')
+          ? 1
+          : 0
+      : location.hash.endsWith('?view=lab')
+        ? 1
+        : 0
+  const [selected, pick] = useState(current)
   useEffect(() => {
-    function update() {
-      if (!data) pick(location.hash.endsWith('?view=lab'))
-    }
+    const update = () => pick(current())
     window.addEventListener('hashchange', update)
     return () => window.removeEventListener('hashchange', update)
   }, [data])
-  const options = data ? ['Examples', 'Project files'] : ['Proof library', 'Custom proof']
+  const options = data ? ['Examples', 'Project files', 'Release checks'] : ['Proof library', 'Custom proof']
+  const hashes = data
+    ? ['#compiler', '#compiler?view=project', '#compiler?view=release']
+    : ['#prover', '#prover?view=lab']
   return (
     <>
       <div className="labNav">
         {options.map((name, i) => (
           <button
             key={name}
-            aria-pressed={second === !!i}
+            aria-pressed={selected === i}
             onClick={() => {
-              pick(!!i)
-              if (!data) history.replaceState(history.state, '', i ? '#prover?view=lab' : '#prover')
+              pick(i)
+              history.replaceState(history.state, '', hashes[i])
             }}
           >
             {name}
@@ -386,12 +409,14 @@ function Switchboard({ data }: { data?: Files }) {
         <small>{data ? 'Rattle 0.4.0 / LiteSVM' : 'Verification lab · 0.6.0'}</small>
       </div>
       {data ? (
-        second ? (
+        selected === 2 ? (
+          <ReleaseRoom data={data} />
+        ) : selected === 1 ? (
           <Workspace data={data} />
         ) : (
           <Editor data={data} />
         )
-      ) : second ? (
+      ) : selected === 1 ? (
         <section className="panel">
           <Lab />
         </section>

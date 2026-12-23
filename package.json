@@ -1,6 +1,6 @@
 {
   "name": "mki-antt",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "description": "A Solana workbench for Rattle, Lean 4 and AnTT",
@@ -13,6 +13,10 @@
     "build": "npm run typecheck && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "test": "node tests/tools.mjs && node tests/interfaces.mjs",
+    "release:check": "node scripts/release.mjs",
+    "release:record": "node scripts/record-replays.mjs",
+    "test:replay": "node --test tests/replay.mjs",
+    "test:replay-ui": "node tests/replay-ui.cjs",
     "test:worker": "node tests/worker.mjs",
     "agent": "node agents/mki.mts",
     "proofs": "node scripts/registry.mjs",

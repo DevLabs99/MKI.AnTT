@@ -1,10 +1,11 @@
+import { ReleasePanel } from './Release'
 import { useState, useEffect, useRef, lazy, Suspense } from 'react'
 import { compile, delta, save, hexdump, read, write, stash, type Build, type Files } from './program'
 import { readGithub } from './ProgramShelf'
 import Lab from './Lab'
 import InterfacesPanel from './InterfacesPanel'
 const Devnet = lazy(() => import('./Devnet'))
-const tabs = ['Assembly', 'Hex', 'IDL & client', 'Deploy', 'Test & prove']
+const tabs = ['Assembly', 'Hex', 'IDL & client', 'Deploy', 'Test & prove', 'Check release']
 export default function Editor({ data, verify = false }: { data: Files; verify?: boolean }) {
   const files = Object.keys(data.examples)
   const preferred = read('mki.active', 'hello.rt')
@@ -198,7 +199,7 @@ export default function Editor({ data, verify = false }: { data: Files; verify?:
               <div hidden={tab !== 4}>
                 <Lab built={built} />
               </div>
-              {tab === 4 ? null : tab < 2 ? (
+              {tab >= 4 ? null : tab < 2 ? (
                 <pre>{tab === 0 ? built.asm : hexdump(built.so)}</pre>
               ) : tab === 2 ? (
                 <InterfacesPanel source={src} name={name} lib={data.lib} />
@@ -231,6 +232,15 @@ export default function Editor({ data, verify = false }: { data: Files; verify?:
           )}
         </section>
       </div>
+      {built && tab === 5 && (
+        <section className="panel">
+          <ReleasePanel
+            key={built.manifest?.inputHash}
+            input={{ name, version, source: src, lib: data.lib }}
+            built={built}
+          />
+        </section>
+      )}
       <p className="note">
         A successful build confirms compilation only. Model proofs and deployed bytes have separate checks.
       </p>
