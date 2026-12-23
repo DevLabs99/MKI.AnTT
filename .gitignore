@@ -1,3 +1,4 @@
+# Dependencies, local toolchains and build output
 node_modules/
 dist/
 coverage/
@@ -5,17 +6,25 @@ coverage/
 .build/
 target/
 *.class
+
+# Editor and operating system files
 .idea/
 .vscode/
 .DS_Store
+
+# Logs, local configuration and wallet files
 *.log
 .env
 .env.*
 !.env.example
 *keypair*.json
 payer.json
+
+# TypeScript caches and browser test runs
 *.tsbuildinfo
 playwright-report/
 test-results/
+
+# Local catalogue data and the compiled lab guard
 .catalogue/
 lab/.isolate
