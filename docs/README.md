@@ -2,6 +2,7 @@
 
 | I want to… | Start here |
 | --- | --- |
+| Check how a candidate changes behavior and compute costs | [Upgrade rehearsal](rehearsal.md) |
 | Compare two builds or check a saved executable | [Release checks](release-checks.md) |
 | Run a program and inspect account changes | [LiteSVM transaction lab](lab.md) |
 | Change a premise and rerun both provers | [Verification lab](verification.md) |

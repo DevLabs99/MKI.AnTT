@@ -24,6 +24,8 @@ A theorem can be correct even when a program violates its assumptions. Open the 
 
 The build lock has a checksum for detecting changes. Records and reports are unsigned. Trust depends on who supplied the reference, compiler and execution environment. The check does not sign, deploy, query a wallet, or certify an on-chain program. Use Verify separately to compare deployed bytes.
 
+Use **Use as candidate** to carry a snapshot into [Upgrade rehearsal](rehearsal.md). To compare two revisions from CI, add `--write-so program.so` to a single successful build with `--write-lock`.
+
 ## Command line
 
 Use Node 24 with dependencies installed using `npm ci` from the repository or extracted developer kit. The CLI uses the same compiler path, manifest format, byte comparison and model evaluator as the browser.
