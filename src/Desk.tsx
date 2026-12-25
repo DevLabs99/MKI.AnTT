@@ -1,3 +1,4 @@
+import Rehearsal, { OpenRehearsal, type Snapshot } from './UpgradeRoom'
 import ReleaseRoom from './Release'
 import { asset } from './asset'
 import { useState, useEffect } from 'react'
@@ -280,6 +281,13 @@ function Docs() {
         , read docs/native.md, then pair the Java worker. Treat custom Lean code as executable code. Keep
         the local worker off the public internet. Use a clean environment without credentials.
       </p>
+      <h3>Upgrade rehearsal · 0.8.0</h3>
+      <p>
+        Open <a href="#compiler?view=rehearsal">Upgrade rehearsal</a> and compare a baseline with a
+        candidate. Load each program with its build lock or choose Use as candidate after a release check.
+        Set optional limits for executable growth and extra compute units per transaction. Only a live run
+        sends programs to a lab.
+      </p>
       <h3>Release checks · 0.7.0</h3>
       <p>
         Open <a href="#compiler?view=release">Release checks</a> and switch the counter to Always add 1.
@@ -287,9 +295,9 @@ function Docs() {
         bundled inputs. Run live suite sends the compiled program and claim to your chosen lab.
       </p>
       <p>
-        Use Check release after compiling your own example or project. Export a lock, then load it
-        beside a later build to find changed files. Compare a .so locally to locate the first differing byte.
-        The tools download includes the same checks for CI under scripts/release.mjs.
+        Use Check release after compiling your own example or project. Export a lock, then load it beside a
+        later build to find changed files. Compare a .so locally to locate the first differing byte. The
+        tools download includes the same checks for CI under scripts/release.mjs.
       </p>
       <h3>Verification lab · 0.6.0</h3>
       <p>
@@ -373,23 +381,28 @@ function Docs() {
 function Switchboard({ data }: { data?: Files }) {
   const current = () =>
     data
-      ? location.hash.endsWith('?view=release')
-        ? 2
-        : location.hash.endsWith('?view=project')
-          ? 1
-          : 0
+      ? location.hash.endsWith('?view=rehearsal')
+        ? 3
+        : location.hash.endsWith('?view=release')
+          ? 2
+          : location.hash.endsWith('?view=project')
+            ? 1
+            : 0
       : location.hash.endsWith('?view=lab')
         ? 1
         : 0
   const [selected, pick] = useState(current)
+  const [snapshot, keep] = useState<Snapshot>()
   useEffect(() => {
     const update = () => pick(current())
     window.addEventListener('hashchange', update)
     return () => window.removeEventListener('hashchange', update)
   }, [data])
-  const options = data ? ['Examples', 'Project files', 'Release checks'] : ['Proof library', 'Custom proof']
+  const options = data
+    ? ['Examples', 'Project files', 'Release checks', 'Upgrade rehearsal']
+    : ['Proof library', 'Custom proof']
   const hashes = data
-    ? ['#compiler', '#compiler?view=project', '#compiler?view=release']
+    ? ['#compiler', '#compiler?view=project', '#compiler?view=release', '#compiler?view=rehearsal']
     : ['#prover', '#prover?view=lab']
   return (
     <>
@@ -409,13 +422,24 @@ function Switchboard({ data }: { data?: Files }) {
         <small>{data ? 'Rattle 0.4.0 / LiteSVM' : 'Verification lab · 0.6.0'}</small>
       </div>
       {data ? (
-        selected === 2 ? (
-          <ReleaseRoom data={data} />
-        ) : selected === 1 ? (
-          <Workspace data={data} />
-        ) : (
-          <Editor data={data} />
-        )
+        <OpenRehearsal.Provider
+          value={(candidate) => {
+            keep(candidate)
+            pick(3)
+            history.replaceState(history.state, '', hashes[3])
+            window.scrollTo(0, 0)
+          }}
+        >
+          {selected === 3 ? (
+            <Rehearsal data={data} snapshot={snapshot} />
+          ) : selected === 2 ? (
+            <ReleaseRoom data={data} />
+          ) : selected === 1 ? (
+            <Workspace data={data} />
+          ) : (
+            <Editor data={data} />
+          )}
+        </OpenRehearsal.Provider>
       ) : selected === 1 ? (
         <section className="panel">
           <Lab />

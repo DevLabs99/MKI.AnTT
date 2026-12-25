@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { OpenRehearsal } from './UpgradeRoom'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { asset } from './asset'
 import { compile, save, type Build, type Files } from './program'
 import { digest, type BuildInput } from './engine'
@@ -245,6 +246,7 @@ type History = { recorded?: Review; changes?: Differences; problem?: string }
 type Live = { worker: 'local' | 'staging'; evidence?: Review; error?: string; busy?: boolean }
 function Inspection({ pair, broken }: { pair: Pair; broken: boolean }) {
   const { a, b, lock } = pair
+  const rehearse = useContext(OpenRehearsal)
   const [suite, choose] = useState<Suite | undefined>(() => suiteFor(a.name))
   const [history, setHistory] = useState<History>()
   const [live, setLive] = useState<Live>()
@@ -471,6 +473,14 @@ function Inspection({ pair, broken }: { pair: Pair; broken: boolean }) {
         </div>
       </details>
       <div className="rc-controls">
+        {rehearse && (
+          <button
+            disabled={pending}
+            onClick={() => rehearse({ artifact: { origin: 'compiler', lock, so: a.so.slice() }, suite })}
+          >
+            Use as candidate
+          </button>
+        )}
         <button onClick={() => download(name + '.build-lock', lock)}>Download build lock ↓</button>
         <button
           disabled={pending}
@@ -670,7 +680,7 @@ export default function ReleaseRoom({ data }: { data: Files }) {
     <section className="panel rc">
       <div className="rc-head">
         <div>
-          <small>v0.7.0 / Release checks</small>
+          <small>v0.8.0 / Release checks</small>
           <h2>Does the program match the proof?</h2>
           <p>
             Rebuild a bundled example twice, then inspect what LiteSVM observed. Your editor drafts stay
