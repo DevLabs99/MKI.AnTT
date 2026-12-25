@@ -338,7 +338,7 @@ export default function Album() {
       )}
       <footer className="status">
         <span>
-          <i /> MKI.AnTT &nbsp; / &nbsp; 0.7.0
+          <i /> MKI.AnTT &nbsp; / &nbsp; 0.8.0
         </span>
         <span>{home ? '←  →  Browse     ↵  Open     1–7  Jump' : 'Esc  Album     ⌘ K  Switch'}</span>
         <span>Rattle + Lean 4 + AnTT</span>

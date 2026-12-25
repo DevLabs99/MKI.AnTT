@@ -1,8 +1,10 @@
-# [MKI.AnTT] · 0.7.0
+# [MKI.AnTT] · 0.8.0
 
 A darkroom for Solana development. Flick through seven photographs, compile a Rattle program, check a theorem and compare the build with bytes on devnet. The portable edition runs locally. The full source includes the Java worker, Rust modules, Lean 4 and AnTT examples, MCP server and optional team catalogue.
 
 ## What changed
+
+Version 0.8 adds [Upgrade rehearsal](docs/rehearsal.md). Open Compiler → Upgrade rehearsal to compare a baseline with a candidate. Inspect changed bytes, compute costs, state assertions and the assumptions behind both model proofs. Use your own lock and executable pairs with the same comparison in CI. The opening example intentionally fails.
 
 Version 0.7 adds [Release checks](docs/release-checks.md). Open Compiler → Release checks and switch the counter to **Always add 1**. Inspect the failed premise alongside both passing proofs. Compare an executable or build lock with a fresh build, then run the same checks in CI. Use `node scripts/release.mjs --all --reference` to reproduce all 18 examples offline.
 
@@ -67,12 +69,14 @@ The native installer downloads pinned upstream projects. It is optional for brow
 npm test
 node --test tests/verification.mjs
 npm run test:replay
+npm run test:rehearsal
 npm run lab:prepare
 npm run test:lab
 npm run test:deploy
 npm run test:community
 npm run build
 npx playwright install chromium
+OFFLINE=1 npm run test:rehearsal-ui
 npm run test:flows
 # With npm run dev running in a separate terminal
 npm run test:browser

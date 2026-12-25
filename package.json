@@ -1,6 +1,6 @@
 {
   "name": "mki-antt",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "type": "module",
   "description": "Compile Rattle programs for Solana, test them in LiteSVM and check models with Lean 4 and AnTT.",
@@ -37,7 +37,11 @@
     "test:clients": "node tests/clients.mjs",
     "test:flows": "node tests/flows.mjs",
     "test:http": "node tests/http.mjs",
-    "proof:local": "node scripts/proof-worker.mjs"
+    "proof:local": "node scripts/proof-worker.mjs",
+    "rehearse": "node scripts/rehearse.mjs",
+    "test:rehearsal": "node --test tests/rehearsal.mjs",
+    "test:rehearsal-ui": "node tests/rehearsal-ui.mjs",
+    "test:rehearsal-live": "node tests/rehearsal-live.mjs"
   },
   "dependencies": {
     "@fontsource/ibm-plex-mono": "^5.2.0",
