@@ -5,7 +5,7 @@ import { lstat, readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { compileBytes, compilerPath } from '../src/engine.ts'
 import { makeProject, sources, validatePath } from '../src/workspace.ts'
-import { localWorker } from '../src/verification.ts'
+import { limited, requestLab } from './release-io.mjs'
 import {
   binaryLimit,
   lockLimit,
@@ -15,7 +15,6 @@ import {
   exampleInput,
   reproduce,
   firstDifference,
-  requestFor,
   review,
   suiteFor,
   suites,
@@ -24,11 +23,6 @@ const root = new URL('../public/', import.meta.url)
 const load = async (path) => JSON.parse(await readFile(new URL(path, root), 'utf8'))
 const str = { type: 'string' },
   yes = { type: 'boolean' }
-async function limited(file, max) {
-  const info = await lstat(file)
-  if (!info.isFile() || info.size > max) throw Error('Expected a regular file within the size limit.')
-  return new Uint8Array(await readFile(file))
-}
 async function projectInput(folder, entry, lib) {
   validatePath(entry)
   if (!entry.endsWith('.rt') || !(await lstat(folder)).isDirectory())
@@ -58,21 +52,6 @@ async function projectInput(folder, entry, lib) {
   const full = sources({ ...p, entry }, lib)
   return { name: entry, source: full['examples/' + entry], lib: full, version: '0.4.0' }
 }
-async function checkLab(build, profile) {
-  const { body } = requestFor(build, profile)
-  const r = await fetch(localWorker + '/v1/check', {
-    method: 'POST',
-    redirect: 'error',
-    credentials: 'omit',
-    headers: { Origin: 'http://127.0.0.1:5173', 'Content-Type': 'application/json' },
-    body,
-    signal: AbortSignal.timeout(90000),
-  }).catch(() => {
-    throw Error('The local transaction lab is unavailable or timed out.')
-  })
-  if (!r.ok) throw Error('Full transaction lab required on port 41919. HTTP ' + r.status)
-  return review(build, profile, await r.json())
-}
 async function main() {
   const { values: v } = parseArgs({
     strict: true,
@@ -84,6 +63,7 @@ async function main() {
       all: yes,
       lock: str,
       'write-lock': str,
+      'write-so': str,
       artifact: str,
       lab: yes,
       suite: str,
@@ -93,13 +73,13 @@ async function main() {
   })
   if (v.help) {
     console.log(
-      'node scripts/release.mjs (--example FILE | --all | --project DIR --entry FILE) [--version 0.4.0|0.1.0] [--lock FILE] [--write-lock FILE] [--artifact FILE] [--reference] [--lab [--suite NAME]]',
+      'node scripts/release.mjs (--example FILE | --all | --project DIR --entry FILE) [--version 0.4.0|0.1.0] [--lock FILE] [--write-lock FILE] [--write-so FILE] [--artifact FILE] [--reference] [--lab [--suite NAME]]',
     )
     return
   }
   if ([v.all, v.example, v.project].filter(Boolean).length !== 1 || !!v.project !== !!v.entry)
     throw Error('Choose --example NAME, --all, or --project DIR --entry PATH.')
-  if (v.all && (v.lock || v['write-lock'] || v.artifact || v.suite))
+  if (v.all && (v.lock || v['write-lock'] || v['write-so'] || v.artifact || v.suite))
     throw Error('Use one program for a lock, artifact or explicit suite.')
   if (v.suite && (!v.lab || !suites.includes(v.suite))) throw Error('Choose --lab and a supported suite.')
   if (v.project && v.reference) throw Error('Use --lock for local projects.')
@@ -142,7 +122,7 @@ async function main() {
       if (suiteFor(name) && !ref.changes.length && !ref.recorded) throw Error('Missing recorded suite.')
       row.recorded = ref.recorded?.passed ?? null
     }
-    if (v.lab && profile) row.live = await checkLab(a, profile)
+    if (v.lab && profile) row.live = await review(a, profile, await requestLab(a, profile))
     const blocked =
       changes.length > 0 ||
       offset !== null ||
@@ -153,6 +133,7 @@ async function main() {
     if (blocked) process.exitCode = 1
     if (!blocked && v['write-lock'])
       await writeFile(v['write-lock'], JSON.stringify(lock, null, 2) + '\n', { flag: 'wx', mode: 0o600 })
+    if (!blocked && v['write-so']) await writeFile(v['write-so'], a.so, { flag: 'wx', mode: 0o600 })
     rows.push(row)
   }
   console.log(JSON.stringify({ format: 'mki.replay-results/1', rows }, null, 2))

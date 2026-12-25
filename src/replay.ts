@@ -203,7 +203,8 @@ export async function reproduce(first: Build, second: Build) {
   requireThat(a.checksum === b.checksum, 'The compiler or source inputs changed between builds.')
   return a
 }
-export function requestFor(build: Build, profile: Suite) {
+export type EvidenceBuild = Pick<Build, 'name' | 'version' | 'so' | 'hash' | 'manifest'>
+export function requestFor(build: EvidenceBuild, profile: Suite) {
   requireThat(
     Object.hasOwn(plans, profile) && build.manifest,
     'Select a named test suite and compile first.',
@@ -235,7 +236,7 @@ export type Catalog = Record<string, Reference>
 export function refKey(build: Build, broken = false) {
   return broken ? 'counter-plus-one' : build.name
 }
-export async function review(build: Build, profile: Suite, result: Outcome) {
+export async function review(build: EvidenceBuild, profile: Suite, result: Outcome) {
   const { draft, body } = requestFor(build, profile)
   await verifyResponse(result, body, draft, 'check', build)
   const { vm, proof, trace } = result as ReleaseReceipt

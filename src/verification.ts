@@ -97,7 +97,7 @@ export async function verifyResponse(
   body: string,
   draft: Draft,
   action: string,
-  build?: Build,
+  build?: Pick<Build, 'hash'>,
 ) {
   requireField(
     result &&
@@ -162,7 +162,7 @@ export async function submitJob(
   draft: Draft,
   action: string,
   signal: AbortSignal,
-  build?: Build,
+  build?: Pick<Build, 'hash'>,
 ) {
   if (url !== localWorker && url !== 'https://mki-lab-staging.up.railway.app')
     throw Error('Unknown proof worker.')
