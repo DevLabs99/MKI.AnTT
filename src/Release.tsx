@@ -680,7 +680,7 @@ export default function ReleaseRoom({ data }: { data: Files }) {
     <section className="panel rc">
       <div className="rc-head">
         <div>
-          <small>v0.9.0 / Release checks</small>
+          <small>v1.0.0 / Release checks</small>
           <h2>Does the program match the proof?</h2>
           <p>
             Rebuild a bundled example twice, then inspect what LiteSVM observed. Your editor drafts stay

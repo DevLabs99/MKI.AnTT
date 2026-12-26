@@ -13,6 +13,7 @@ import { read, write, stash, save, type Files } from './program'
 import './desk.css'
 import Community, { ServiceState, serviceBase } from './Community'
 
+const Verified = lazy(() => import('./VerifiedRoom'))
 const FeeRoom = lazy(() => import('./FeeRoom'))
 
 const tools = [
@@ -283,6 +284,12 @@ function Docs() {
         , read docs/native.md, then pair the Java worker. Treat custom Lean code as executable code. Keep
         the local worker off the public internet. Use a clean environment without credentials.
       </p>
+      <h3>Verified Release · 1.0.0</h3>
+      <p>
+        Open <a href="#compiler?view=verified">Verified Release</a> and run the faulty counter. Inspect the
+        difference between a clean start and an upgrade after the first increment. Export the plan for a
+        fresh local check or CI. Each report contains both sources and executables.
+      </p>
       <h3>Fee rehearsal · 0.9.0</h3>
       <p>
         Open <a href="#compiler?view=fees">Fee rehearsal</a> and try Round up. Both payouts still add up to
@@ -390,15 +397,17 @@ function Docs() {
 function Switchboard({ data }: { data?: Files }) {
   const current = () =>
     data
-      ? new URLSearchParams(location.hash.split('?')[1]).get('view') === 'fees'
-        ? 4
-        : location.hash.endsWith('?view=rehearsal')
-          ? 3
-          : location.hash.endsWith('?view=release')
-            ? 2
-            : location.hash.endsWith('?view=project')
-              ? 1
-              : 0
+      ? location.hash.endsWith('?view=verified')
+        ? 5
+        : new URLSearchParams(location.hash.split('?')[1]).get('view') === 'fees'
+          ? 4
+          : location.hash.endsWith('?view=rehearsal')
+            ? 3
+            : location.hash.endsWith('?view=release')
+              ? 2
+              : location.hash.endsWith('?view=project')
+                ? 1
+                : 0
       : location.hash.endsWith('?view=lab')
         ? 1
         : 0
@@ -410,7 +419,14 @@ function Switchboard({ data }: { data?: Files }) {
     return () => window.removeEventListener('hashchange', update)
   }, [data])
   const options = data
-    ? ['Examples', 'Project files', 'Release checks', 'Upgrade rehearsal', 'Fee rehearsal']
+    ? [
+        'Examples',
+        'Project files',
+        'Release checks',
+        'Upgrade rehearsal',
+        'Fee rehearsal',
+        'Verified Release',
+      ]
     : ['Proof library', 'Custom proof']
   const hashes = data
     ? [
@@ -419,6 +435,7 @@ function Switchboard({ data }: { data?: Files }) {
         '#compiler?view=release',
         '#compiler?view=rehearsal',
         '#compiler?view=fees',
+        '#compiler?view=verified',
       ]
     : ['#prover', '#prover?view=lab']
   return (
@@ -447,7 +464,11 @@ function Switchboard({ data }: { data?: Files }) {
             window.scrollTo(0, 0)
           }}
         >
-          {selected === 4 ? (
+          {selected === 5 ? (
+            <Suspense fallback={<p>Opening Verified Release…</p>}>
+              <Verified data={data} />
+            </Suspense>
+          ) : selected === 4 ? (
             <Suspense fallback={<p>Opening fee rehearsal…</p>}>
               <FeeRoom />
             </Suspense>
