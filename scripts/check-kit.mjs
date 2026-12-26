@@ -1,0 +1,32 @@
+import { unzipSync } from 'fflate'
+import { readFileSync } from 'node:fs'
+import { deepStrictEqual, ok } from 'node:assert'
+const kit = unzipSync(readFileSync('public/mki-tools.zip'))
+for (const required of [
+  'scripts/verified.mjs',
+  'scripts/verified-tools.sh',
+  'scripts/verified-local.mjs',
+  'lab/evidence.mjs',
+  'lab/sequence.mjs',
+  'lab/vm.mjs',
+  'src/verified.ts',
+  'src/verified-records.json',
+  'release/counter.json',
+  'docs/verified.md',
+  'tests/verified.mjs',
+]) {
+  ok(Object.hasOwn(kit, required), 'Missing ' + required)
+}
+for (const [file, data] of Object.entries(kit)) {
+  ok(
+    !file.startsWith('/') &&
+      !file.includes('..') &&
+      !file.includes('\\') &&
+      !file.includes('.env') &&
+      !file.includes('keypair'),
+    'Unexpected path in developer kit',
+  )
+  const src = file === 'src/models.mjs' ? 'lab/models.mjs' : file
+  deepStrictEqual(Buffer.from(data), readFileSync(src), 'Outdated developer kit file ' + file)
+}
+console.log('Developer kit contents match the checkout.')
