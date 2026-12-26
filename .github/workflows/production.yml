@@ -1,0 +1,25 @@
+name: Production smoke test
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  public-site:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts --no-audit
+      - run: npx --no-install playwright install --with-deps chromium
+      - name: Check the public download and both release outcomes
+        run: |
+          curl --fail --silent --show-error --max-time 60 https://mki-antt.network/mki-tools.zip -o "$RUNNER_TEMP/production.zip"
+          cmp "$RUNNER_TEMP/production.zip" public/mki-tools.zip
+          ROOT=https://mki-antt.network/ npm run test:verified-ui

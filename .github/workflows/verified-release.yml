@@ -1,0 +1,57 @@
+name: Verified Release
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - name: Install locked dependencies
+        run: |
+          npm ci --ignore-scripts --no-audit
+          npm ci --prefix lab --ignore-scripts --no-audit
+      - name: Test the workbench and recorded evidence
+        run: |
+          npm run build
+          npm test
+          npm run test:replay
+          npm run test:rehearsal
+          npm run test:verified
+          node scripts/release.mjs --all --reference
+          node scripts/check-kit.mjs
+      - name: Prepare pinned native checkers
+        run: bash scripts/verified-tools.sh "$RUNNER_TEMP/checkers"
+      - name: Run fresh proofs, stateful upgrades and browser checks
+        run: |
+          export LEAN_SYSROOT="$RUNNER_TEMP/checkers/lean" ANTT="$RUNNER_TEMP/checkers/antt"
+          npm run test:verified-native
+          npm run test:payout-native
+          npm run research:guards
+          npx --no-install playwright install --with-deps chromium
+          VERIFIED_LOCAL=1 npm run test:verified-ui
+          mkdir evidence
+          for plan in release/*.json; do
+            report="evidence/$(basename "$plan")"
+            node scripts/verified.mjs --plan "$plan" --out "$report"
+            node scripts/verified.mjs --plan "$plan" --verify "$report"
+          done
+          status=0
+          node scripts/verified.mjs --broken || status=$?
+          test "$status" -eq 1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: verified-release
+          path: evidence/*.json
+          if-no-files-found: error
+          retention-days: 14
