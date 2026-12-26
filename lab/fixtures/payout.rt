@@ -1,0 +1,52 @@
+#![dialect(Rust)]
+//! Local test fixture only. The harness preloads the vault's authority,
+//! creator, treasury (32 bytes each) and creator rate (u64 basis points).
+//! Accounts in order: vault, creator, treasury, authority. All distinct.
+//! Three u64 instruction fields: total, creator amount, treasury amount.
+//! The baseline is deliberately permissive to demonstrate a policy change.
+use sol::{load_u8, load_u64, store_u64};
+
+const STRICT: u64 = 1;
+
+fn same(a: u64, b: u64) -> bool {
+    load_u64(a) == load_u64(b)
+        && load_u64(a + 8) == load_u64(b + 8)
+        && load_u64(a + 16) == load_u64(b + 16)
+        && load_u64(a + 24) == load_u64(b + 24)
+}
+
+#[entrypoint]
+fn entrypoint(input: u64) -> u64 {
+    if load_u64(input) != 4 { return 1; }
+    // A non-duplicate header, data, 10 KiB growth allowance and rent epoch.
+    let vault = input + 8;
+    if load_u8(vault) != 255 || load_u64(vault + 80) != 104 { return 2; }
+    let c = vault + 88 + 104 + 10240 + 8;
+    if load_u8(c) != 255 || load_u64(c + 80) != 0 { return 2; }
+    let t = c + 88 + 10240 + 8;
+    if load_u8(t) != 255 || load_u64(t + 80) != 0 { return 2; }
+    let auth = t + 88 + 10240 + 8;
+    if load_u8(auth) != 255 || load_u64(auth + 80) != 0 { return 2; }
+    let ix = auth + 88 + 10240 + 8;
+    if load_u64(ix) != 24 || !same(vault + 40, ix + 32) { return 3; }
+    if load_u8(vault + 2) == 0 || load_u8(c + 2) == 0 || load_u8(t + 2) == 0 { return 4; }
+    let config = vault + 88;
+    if load_u8(auth + 1) == 0 || !same(auth + 8, config) { return 5; }
+    let total = load_u64(ix + 8);
+    let creator = load_u64(ix + 16);
+    let treasury = load_u64(ix + 24);
+    if creator > total || treasury != total - creator { return 6; }
+    if STRICT == 1 {
+        if !same(c + 8, config + 32) || !same(t + 8, config + 64) { return 7; }
+        let rate = load_u64(config + 96);
+        if rate > 10000 { return 8; }
+        // Avoid multiplying the full u64 total by the rate.
+        let floor = (total / 10000) * rate + ((total % 10000) * rate) / 10000;
+        if creator != floor { return 9; }
+    }
+    if total > load_u64(vault + 72) { return 10; }
+    store_u64(vault + 72, load_u64(vault + 72) - total);
+    store_u64(c + 72, load_u64(c + 72) + creator);
+    store_u64(t + 72, load_u64(t + 72) + treasury);
+    0
+}

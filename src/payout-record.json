@@ -1,0 +1,255 @@
+{
+  "proofs": [
+    {
+      "mode": "lean",
+      "version": "4.36.0",
+      "source": "-- Two configured recipients. Keys are natural numbers, amounts are base units.\ntheorem floorUnique (amount q : Nat) (lo : q * 10000 ≤ amount)\n    (hi : amount < (q + 1) * 10000) : q = amount / 10000 := by omega\n\ntheorem creatorCap (total bps : Nat) (cap : bps ≤ 10000) : bps * total / 10000 ≤ total := by\n  have := Nat.mul_le_mul_right total cap\n  omega\n\ntheorem conserve (total bps : Nat) (cap : bps ≤ 10000) :\n    total - (bps * total / 10000) + (bps * total / 10000) = total :=\n  Nat.sub_add_cancel (creatorCap total bps cap)\n\ntheorem remainderUnique (total bps c t : Nat) (sum : c + t = total)\n    (floor : c = bps * total / 10000) : t = total - (bps * total / 10000) := by omega\n\ndef credit (key creator treasury c t : Nat) : Nat :=\n  if key = creator then c else if key = treasury then t else 0\n\ntheorem creatorCredit (a b c t : Nat) : credit a a b c t = c := by simp [credit]\n\ntheorem treasuryCredit (a b c t : Nat) (distinct : b ≠ a) : credit b a b c t = t := by\n  simp [credit, distinct]\n\ntheorem otherCredit (k a b c t : Nat) (x : k ≠ a) (y : k ≠ b) : credit k a b c t = 0 := by\n  simp [credit, x, y]\n\n#print axioms floorUnique\n#print axioms creatorCap\n#print axioms conserve\n#print axioms remainderUnique\n#print axioms creatorCredit\n#print axioms treasuryCredit\n#print axioms otherCredit\n\n-- The fixture divides before multiplying to keep the intermediates small.\ntheorem splitProduct (total bps : Nat) :\n    bps * total / 10000 = total / 10000 * bps + (total % 10000 * bps) / 10000 := by\n  have expand : bps * total = 10000 * (total / 10000 * bps) + total % 10000 * bps := by\n    rw [← Nat.mul_assoc, ← Nat.add_mul, Nat.div_add_mod, Nat.mul_comm]\n  rw [expand]\n  omega\n#print axioms splitProduct\n",
+      "sourceHash": "4118f5b60310e25047b81bf15a0cdf9efd3ffbcfac7cf2bf1118cf8a9bcf90b3",
+      "exitCode": 0,
+      "log": "'floorUnique' depends on axioms: [propext, Quot.sound]\n'creatorCap' depends on axioms: [propext, Quot.sound]\n'conserve' depends on axioms: [propext, Quot.sound]\n'remainderUnique' depends on axioms: [propext, Quot.sound]\n'creatorCredit' depends on axioms: [propext]\n'treasuryCredit' depends on axioms: [propext]\n'otherCredit' depends on axioms: [propext]\n'splitProduct' depends on axioms: [propext, Quot.sound]",
+      "mutation": "Creator credited treasury amount",
+      "rejected": true
+    },
+    {
+      "mode": "antt",
+      "version": "3237c14",
+      "source": "-- Two configured recipients. Keys are natural numbers, amounts are base units.\nfrom Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌\nfrom std.Path use ap, sym, ◌∙◌, ◌≡◌\nfrom std.Logic use ◌≢◌\nfrom std.Bool use cond\nfrom native.Bool use eqb\nfrom native.Nat use div-le_of_le-mul, sub-add_cancel, mul-le-mul_right,\n    div-add-mod, add-mul, mul_assoc, mul_comm, mul-add-div\n\npub floorUnique : (amount q : ℕ) → q * 10000 ≤ amount →\n  amount < (q + 1) * 10000 → q ≡ amount / 10000\nfloorUnique amount q lo hi = omega (lo, hi)\n\npub creatorCap : (total bps : ℕ) → bps ≤ 10000 → bps * total / 10000 ≤ total\ncreatorCap total bps h = div-le_of_le-mul 10000 (mul-le-mul_right total h)\n\npub conserve : (total bps : ℕ) → bps ≤ 10000 →\n  total - (bps * total / 10000) + (bps * total / 10000) ≡ total\nconserve total bps cap = sub-add_cancel (creatorCap total bps cap)\n\npub remainderUnique : (total bps c t : ℕ) → c + t ≡ total →\n  c ≡ bps * total / 10000 → t ≡ total - (bps * total / 10000)\nremainderUnique total bps c t sum floor = omega (sum, floor)\n\nabbrev pub credit : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ\ncredit key creator treasury c t = cond (eqb key creator) c (cond (eqb key treasury) t 0)\n\npub creatorCredit : (a b c t : ℕ) → credit a a b c t ≡ c\ncreatorCredit a b c t = grind_qf\n\npub treasuryCredit : (a b c t : ℕ) → b ≢ a → credit b a b c t ≡ t\ntreasuryCredit a b c t distinct = grind_qf\n\npub otherCredit : (k a b c t : ℕ) → k ≢ a → k ≢ b → credit k a b c t ≡ 0\notherCredit k a b c t x y = grind_qf\n\n-- The fixture divides before multiplying to keep the intermediates small.\npub splitProduct : (total bps : ℕ) →\n  bps * total / 10000 ≡ total / 10000 * bps + (total % 10000 * bps) / 10000\nsplitProduct total bps =\n    let q = total / 10000 in\n    let r = total % 10000 in\n    let expand : bps * total ≡ 10000 * (q * bps) + r * bps =\n        mul_comm bps total\n        ∙ ap (λ x. x * bps) (sym (div-add-mod total 10000))\n        ∙ add-mul (10000 * q) r bps\n        ∙ ap (λ x. x + r * bps) (mul_assoc 10000 q bps) in\n    ap (λ x. x / 10000) expand ∙ mul-add-div (omega) (q * bps) (r * bps)\n",
+      "sourceHash": "5b7a9bf3a7f45d89aae9055e9184e4e22840de6fa91e09466bdc935ba0bc0a6a",
+      "exitCode": 0,
+      "log": "src/Lib.antt: 9 declaration(s) admitted, 0 rejected, 0 with holes\nantt-project.json: library `mki`: 1 module(s), 9 declaration(s) admitted, 0 not, with 20 module(s) of its dependencies (20 elaborated); native code enabled (nat: \"native-extensions\" in the project file): it answered in the checks of 488 kernel item(s) of this library or of what it reaches\nantt-project.json: 1 library checked together: 1 module(s), 9 declaration(s) admitted, 0 not, in 0.87 s",
+      "mutation": "Creator credited treasury amount",
+      "rejected": true
+    }
+  ],
+  "replay": {
+    "engine": "LiteSVM 1.6.4",
+    "compiler": "Rattle 0.4.0",
+    "sourceHash": "e5e0633ba40f614cea8238f0ccf4ea6fd0bfc8a6f407d79af779870c5472f388",
+    "bps": 5000,
+    "seed": {
+      "code": 0,
+      "cu": 114,
+      "balances": [
+        "9999960",
+        "10000020",
+        "10000020",
+        "10000000"
+      ]
+    },
+    "cases": [
+      {
+        "label": "Odd fee",
+        "amounts": [
+          101,
+          50,
+          51
+        ]
+      },
+      {
+        "label": "Round creator up",
+        "amounts": [
+          101,
+          51,
+          50
+        ]
+      },
+      {
+        "label": "Redirect creator",
+        "amounts": [
+          100,
+          50,
+          50
+        ],
+        "redirect": true
+      },
+      {
+        "label": "Swap recipients",
+        "amounts": [
+          101,
+          50,
+          51
+        ],
+        "swap": true
+      },
+      {
+        "label": "Drop one lamport",
+        "amounts": [
+          101,
+          50,
+          50
+        ]
+      },
+      {
+        "label": "Wrong authority",
+        "amounts": [
+          100,
+          50,
+          50
+        ],
+        "unauthorized": true
+      },
+      {
+        "label": "Carry balances forward",
+        "amounts": [
+          20003,
+          10001,
+          10002
+        ]
+      }
+    ],
+    "baseline": {
+      "binaryHash": "056280a2ce7dd40a50fe509589697d6672e26391fa6ab58ed1a3e0f23215d273",
+      "inputHash": "8176661547a3644b57ab1c28578ba25fa624347764b74c3c56c591b75651115a",
+      "bytes": 4728,
+      "steps": [
+        {
+          "code": 0,
+          "cu": 114,
+          "balances": [
+            "9999859",
+            "10000070",
+            "10000071",
+            "10000000"
+          ]
+        },
+        {
+          "code": 0,
+          "cu": 114,
+          "balances": [
+            "9999758",
+            "10000121",
+            "10000121",
+            "10000000"
+          ]
+        },
+        {
+          "code": 0,
+          "cu": 114,
+          "balances": [
+            "9999658",
+            "10000121",
+            "10000171",
+            "10000050"
+          ]
+        },
+        {
+          "code": 0,
+          "cu": 114,
+          "balances": [
+            "9999557",
+            "10000172",
+            "10000221",
+            "10000050"
+          ]
+        },
+        {
+          "code": 6,
+          "cu": 89,
+          "balances": [
+            "9999557",
+            "10000172",
+            "10000221",
+            "10000050"
+          ]
+        },
+        {
+          "code": 5,
+          "cu": 63,
+          "balances": [
+            "9999557",
+            "10000172",
+            "10000221",
+            "10000050"
+          ]
+        },
+        {
+          "code": 0,
+          "cu": 114,
+          "balances": [
+            "9979554",
+            "10010173",
+            "10010223",
+            "10000050"
+          ]
+        }
+      ]
+    },
+    "candidate": {
+      "binaryHash": "29dfafbd49ae3fe32c6d0e34bb5b7f730f6a622a894b7af5cd881952aa976daf",
+      "inputHash": "4bd0e333b962b30ee3c53bd1499a5e5049cc9976305ba1f7a9b16913ebb87f44",
+      "bytes": 5208,
+      "steps": [
+        {
+          "code": 0,
+          "cu": 179,
+          "balances": [
+            "9999859",
+            "10000070",
+            "10000071",
+            "10000000"
+          ]
+        },
+        {
+          "code": 9,
+          "cu": 154,
+          "balances": [
+            "9999859",
+            "10000070",
+            "10000071",
+            "10000000"
+          ]
+        },
+        {
+          "code": 7,
+          "cu": 101,
+          "balances": [
+            "9999859",
+            "10000070",
+            "10000071",
+            "10000000"
+          ]
+        },
+        {
+          "code": 7,
+          "cu": 101,
+          "balances": [
+            "9999859",
+            "10000070",
+            "10000071",
+            "10000000"
+          ]
+        },
+        {
+          "code": 6,
+          "cu": 89,
+          "balances": [
+            "9999859",
+            "10000070",
+            "10000071",
+            "10000000"
+          ]
+        },
+        {
+          "code": 5,
+          "cu": 63,
+          "balances": [
+            "9999859",
+            "10000070",
+            "10000071",
+            "10000000"
+          ]
+        },
+        {
+          "code": 0,
+          "cu": 182,
+          "balances": [
+            "9979856",
+            "10010071",
+            "10010073",
+            "10000000"
+          ]
+        }
+      ]
+    }
+  }
+}
