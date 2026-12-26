@@ -1,0 +1,178 @@
+#![dialect(Rust)]
+// Generated payout policy and versioned release commitments. Devnet prototype.
+use sol::*;
+mod rattle;
+use rattle::accounts::*;
+
+const RATE: u64 = 5000;
+const LIMIT: u64 = 1000000;
+
+#[repr(C)]
+struct GuardVault {
+    authority: Pubkey,
+    creator: Pubkey,
+    treasury: Pubkey,
+    rate: u64,
+    limit: u64,
+    sequence: u64,
+}
+
+#[accounts]
+struct Open {
+    #[signer]
+    #[writable]
+    authority: Account,
+    creator: Account,
+    treasury: Account,
+    #[seeds("payout-v1", authority, args.index)]
+    #[writable]
+    #[init(payer = authority)]
+    vault: Account<GuardVault>,
+    #[address("11111111111111111111111111111111")]
+    system_program: Account,
+}
+
+#[instruction(0)]
+fn open(a: &mut Open, index: u64) -> u64 {
+    if key_eq(a.creator.key.as_ptr(), a.treasury.key.as_ptr()) { return 7001; }
+    if key_eq(a.creator.key.as_ptr(), a.authority.key.as_ptr()) || key_eq(a.treasury.key.as_ptr(), a.authority.key.as_ptr()) { return 7001; }
+    if key_eq(a.creator.key.as_ptr(), a.vault_info.key.as_ptr()) || key_eq(a.treasury.key.as_ptr(), a.vault_info.key.as_ptr()) { return 7001; }
+    if key_eq(a.creator.key.as_ptr(), a.system_program.key.as_ptr()) || key_eq(a.treasury.key.as_ptr(), a.system_program.key.as_ptr()) { return 7001; }
+    memcpy(a.vault.authority.as_ptr(), a.authority.key.as_ptr(), 32);
+    memcpy(a.vault.creator.as_ptr(), a.creator.key.as_ptr(), 32);
+    memcpy(a.vault.treasury.as_ptr(), a.treasury.key.as_ptr(), 32);
+    a.vault.rate = RATE;
+    a.vault.limit = LIMIT;
+    a.vault.sequence = 0;
+    0
+}
+
+// q,r and w,s are Euclidean division witnesses. No full-width total * RATE.
+fn certificate(total: u64, creator: u64, treasury: u64, q: u64, r: u64, w: u64, s: u64) -> u64 {
+    if total == 0 || total > LIMIT { return 7002; }
+    if creator > total || treasury != total - creator { return 7003; }
+    if q > 1844674407370955 || r >= 10000 || r > total { return 7004; }
+    if q * 10000 != total - r { return 7004; }
+    if w >= 10000 || s >= 10000 { return 7005; }
+    if w * 10000 + s != r * RATE { return 7005; }
+    if creator != q * RATE + w { return 7006; }
+    0
+}
+
+#[accounts]
+struct Pay {
+    #[signer]
+    authority: Account,
+    #[writable]
+    creator: Account,
+    #[writable]
+    treasury: Account,
+    #[seeds("payout-v1", authority, args.index)]
+    #[writable]
+    vault: Account<GuardVault>,
+}
+
+#[instruction(1)]
+fn pay(a: &mut Pay, index: u64, sequence: u64, total: u64, creator: u64, treasury: u64, q: u64, r: u64, w: u64, s: u64) -> u64 {
+    if !key_eq(a.vault.authority.as_ptr(), a.authority.key.as_ptr()) { return 7007; }
+    if !key_eq(a.vault.creator.as_ptr(), a.creator.key.as_ptr()) || !key_eq(a.vault.treasury.as_ptr(), a.treasury.key.as_ptr()) { return 7008; }
+    if a.vault.sequence != sequence { return 7009; }
+    if a.vault.rate != RATE || a.vault.limit != LIMIT { return 7010; }
+    let rc = certificate(total, creator, treasury, q, r, w, s);
+    if rc != 0 { return rc; }
+    let vault = adopt(a.vault_info as u64);
+    let keep = rent_exempt(8 + GuardVault::SIZE);
+    if vault.lamports < keep || total > vault.lamports - keep { return 7011; }
+    let c = adopt(a.creator as u64);
+    let t = adopt(a.treasury as u64);
+    a.vault.sequence += 1;
+    move_lamports(vault, c, creator);
+    move_lamports(vault, t, treasury);
+    0
+}
+
+#[repr(C)]
+struct ReleaseRecord {
+    program: Pubkey,
+    publisher: Pubkey,
+    binary: Pubkey,
+    specification: Pubkey,
+    proof: Pubkey,
+    compiler: Pubkey,
+    policy: u64,
+    deployment: u64,
+    recorded: u64,
+    length: u64,
+}
+
+#[accounts]
+struct Publish {
+    #[signer]
+    #[writable]
+    publisher: Account,
+    target: Account,
+    program_data: Account,
+    #[seeds("release-v1", target, args.deployment)]
+    #[writable]
+    #[init(payer = publisher)]
+    record: Account<ReleaseRecord>,
+    #[address("11111111111111111111111111111111")]
+    system_program: Account,
+    #[address("BPFLoaderUpgradeab1e11111111111111111111111")]
+    loader: Account,
+}
+
+// The loader-v3 authority attests to four hashes. Readers MUST rebuild and
+// compare the executable, policy, compiler and proof bundle independently.
+#[instruction(2)]
+fn publish(a: &mut Publish, deployment: u64, length: u64, hashes: &[u8]) -> u64 {
+    if hashes.len() != 128 || length == 0 { return 7012; }
+    let target = adopt(a.target as u64);
+    let pd = adopt(a.program_data as u64);
+    let owner = a.loader.key.as_ptr();
+    if !target.executable || !owned_by(target, owner) || target.data_len != 36 { return 7013; }
+    if load_u32(data(target)) != 2 || !key_eq(data(target) + 4, key(pd)) { return 7013; }
+    if !owned_by(pd, owner) || pd.data_len < 45 || length > pd.data_len - 45 { return 7014; }
+    if load_u32(data(pd)) != 3 || load_u64(data(pd) + 4) != deployment { return 7015; }
+    if load_u8(data(pd) + 12) != 1 || !key_eq(data(pd) + 13, a.publisher.key.as_ptr()) { return 7016; }
+    memcpy(a.record.program.as_ptr(), key(target), 32);
+    memcpy(a.record.publisher.as_ptr(), a.publisher.key.as_ptr(), 32);
+    memcpy(a.record.binary.as_ptr(), hashes.as_ptr(), 32);
+    memcpy(a.record.specification.as_ptr(), hashes.as_ptr() + 32, 32);
+    memcpy(a.record.proof.as_ptr(), hashes.as_ptr() + 64, 32);
+    memcpy(a.record.compiler.as_ptr(), hashes.as_ptr() + 96, 32);
+    a.record.policy = 1;
+    a.record.deployment = deployment;
+    a.record.recorded = slot();
+    a.record.length = length;
+    0
+}
+
+#[accounts]
+struct Close {
+    #[signer]
+    #[writable]
+    authority: Account,
+    #[seeds("payout-v1", authority, args.index)]
+    #[writable]
+    #[close(to = authority)]
+    vault: Account<GuardVault>,
+}
+
+#[instruction(3)]
+fn close(a: &Close, index: u64) -> u64 {
+    if !key_eq(a.vault.authority.as_ptr(), a.authority.key.as_ptr()) { return 7007; }
+    0
+}
+
+// Read-only certificate checking, including amounts too large for a funded test vault.
+#[accounts]
+struct Inspect {
+    #[signer]
+    caller: Account,
+}
+
+#[instruction(4)]
+fn inspect(a: &Inspect, total: u64, creator: u64, treasury: u64, q: u64, r: u64, w: u64, s: u64) -> u64 {
+    certificate(total, creator, treasury, q, r, w, s)
+}

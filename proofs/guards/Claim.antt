@@ -1,0 +1,11 @@
+
+-- Soundness of the fixed policy's two Euclidean divisions.
+pub certificate : (total c t q r w s : ℕ) →
+  q * 10000 + r ≡ total → r < 10000 →
+  w * 10000 + s ≡ r * 5000 → s < 10000 →
+  c ≡ q * 5000 + w → c + t ≡ total → c ≡ 5000 * total / 10000
+certificate total c t q r w s split low prod high creditEq sum =
+    omega (split, low, prod, high, creditEq, sum)
+
+pub limited : (total c t : ℕ) → c + t ≡ total → total ≤ 1000000 → c ≤ 1000000
+limited total c t sum limit = omega (sum, limit)
