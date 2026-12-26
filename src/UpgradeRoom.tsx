@@ -411,11 +411,12 @@ export default function Rehearsal({ data, snapshot }: { data: Files; snapshot?: 
     <section className="panel rc rh">
       <div className="rc-head">
         <div>
-          <small>v0.8.0 / Upgrade rehearsal</small>
+          <small>v0.9.0 / Upgrade rehearsal</small>
           <h2>What changed between builds?</h2>
           <p>
             Compare two programs under one test suite. Inspect compute costs, account state and the
-            assumptions behind the proofs.
+            assumptions behind the proofs.{' '}
+            <a href="#compiler?view=fees">Replay a fee split from saved state ↗</a>
           </p>
         </div>
         <img src={asset('/frames/compare.webp')} alt="" />

@@ -73,6 +73,14 @@ export default function Compare({ data }: { data: Files }) {
           )}
           <p>
             <a href="#prover">Open the fee conservation proof ↗</a>
+            {valid && total <= 18446744073709551615n && (
+              <>
+                <br />
+                <a href={'#compiler?view=fees&total=' + total + '&bps=' + BigInt(bps)}>
+                  Rehearse this payout ↗
+                </a>
+              </>
+            )}
           </p>
         </section>
         <section className="panel">

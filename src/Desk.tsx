@@ -1,7 +1,7 @@
 import Rehearsal, { OpenRehearsal, type Snapshot } from './UpgradeRoom'
 import ReleaseRoom from './Release'
 import { asset } from './asset'
-import { useState, useEffect } from 'react'
+import { lazy, Suspense, useState, useEffect } from 'react'
 import ProofStudio from './ProofStudio'
 import ProgramShelf from './ProgramShelf'
 import Network from './Network'
@@ -12,6 +12,8 @@ import Compare from './Compare'
 import { read, write, stash, save, type Files } from './program'
 import './desk.css'
 import Community, { ServiceState, serviceBase } from './Community'
+
+const FeeRoom = lazy(() => import('./FeeRoom'))
 
 const tools = [
   'search_docs',
@@ -281,6 +283,13 @@ function Docs() {
         , read docs/native.md, then pair the Java worker. Treat custom Lean code as executable code. Keep
         the local worker off the public internet. Use a clean environment without credentials.
       </p>
+      <h3>Fee rehearsal · 0.9.0</h3>
+      <p>
+        Open <a href="#compiler?view=fees">Fee rehearsal</a> and try Round up. Both payouts still add up to
+        101, but the creator now gets the extra lamport. Try Swap recipients to see why checking amounts
+        alone can miss an error. Compare the recorded vault balances below the calculator and inspect the
+        Lean and AnTT models.
+      </p>
       <h3>Upgrade rehearsal · 0.8.0</h3>
       <p>
         Open <a href="#compiler?view=rehearsal">Upgrade rehearsal</a> and compare a baseline with a
@@ -381,13 +390,15 @@ function Docs() {
 function Switchboard({ data }: { data?: Files }) {
   const current = () =>
     data
-      ? location.hash.endsWith('?view=rehearsal')
-        ? 3
-        : location.hash.endsWith('?view=release')
-          ? 2
-          : location.hash.endsWith('?view=project')
-            ? 1
-            : 0
+      ? new URLSearchParams(location.hash.split('?')[1]).get('view') === 'fees'
+        ? 4
+        : location.hash.endsWith('?view=rehearsal')
+          ? 3
+          : location.hash.endsWith('?view=release')
+            ? 2
+            : location.hash.endsWith('?view=project')
+              ? 1
+              : 0
       : location.hash.endsWith('?view=lab')
         ? 1
         : 0
@@ -399,10 +410,16 @@ function Switchboard({ data }: { data?: Files }) {
     return () => window.removeEventListener('hashchange', update)
   }, [data])
   const options = data
-    ? ['Examples', 'Project files', 'Release checks', 'Upgrade rehearsal']
+    ? ['Examples', 'Project files', 'Release checks', 'Upgrade rehearsal', 'Fee rehearsal']
     : ['Proof library', 'Custom proof']
   const hashes = data
-    ? ['#compiler', '#compiler?view=project', '#compiler?view=release', '#compiler?view=rehearsal']
+    ? [
+        '#compiler',
+        '#compiler?view=project',
+        '#compiler?view=release',
+        '#compiler?view=rehearsal',
+        '#compiler?view=fees',
+      ]
     : ['#prover', '#prover?view=lab']
   return (
     <>
@@ -430,7 +447,11 @@ function Switchboard({ data }: { data?: Files }) {
             window.scrollTo(0, 0)
           }}
         >
-          {selected === 3 ? (
+          {selected === 4 ? (
+            <Suspense fallback={<p>Opening fee rehearsal…</p>}>
+              <FeeRoom />
+            </Suspense>
+          ) : selected === 3 ? (
             <Rehearsal data={data} snapshot={snapshot} />
           ) : selected === 2 ? (
             <ReleaseRoom data={data} />
