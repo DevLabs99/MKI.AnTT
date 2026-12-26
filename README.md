@@ -1,8 +1,10 @@
-# [MKI.AnTT] · 0.8.0
+# [MKI.AnTT] · 0.9.0
 
 A darkroom for Solana development. Flick through seven photographs, compile a Rattle program, check a theorem and compare the build with bytes on devnet. The portable edition runs locally. The full source includes the Java worker, Rust modules, Lean 4 and AnTT examples, MCP server and optional team catalogue.
 
 ## What changed
+
+Version 0.9 adds [Fee rehearsal](docs/payout.md). Open **Compiler → Fee rehearsal** and try **Round up** or **Swap recipients**. Check custom payouts offline, compare a seven-step LiteSVM replay across two builds, and inspect the eight Lean 4 and AnTT model claims. Verification runs off-chain.
 
 Version 0.8 adds [Upgrade rehearsal](docs/rehearsal.md). Open Compiler → Upgrade rehearsal to compare a baseline with a candidate. Inspect changed bytes, compute costs, state assertions and the assumptions behind both model proofs. Use your own lock and executable pairs with the same comparison in CI. The opening example intentionally fails.
 
