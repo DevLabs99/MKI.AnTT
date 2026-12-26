@@ -18,7 +18,12 @@ export function validatePath(path: string) {
     throw Error('Invalid file path · ' + path.slice(0, 80))
   return path
 }
-export function makeProject(title: string, files: Project['files'], revision?: string): Project {
+export function makeProject(
+  title: string,
+  files: Project['files'],
+  revision?: string,
+  native = false,
+): Project {
   const keys = Object.keys(files)
   if (keys.length > countMax) throw Error('Use a project of at most 1,200 files.')
   let size = 0
@@ -32,8 +37,16 @@ export function makeProject(title: string, files: Project['files'], revision?: s
   const entry =
     paths.find((x) => /(^|\/)src\/lib\.rt$/.test(x)) ??
     paths.find((x) => /(^|\/)(lib|main|hello)\.rt$/.test(x)) ??
-    paths[0]
-  if (!entry) throw Error('Choose a repository or ZIP containing .rt files.')
+    paths[0] ??
+    (native
+      ? (keys.find((k) => k.endsWith('src/lib.rs')) ?? keys.find((k) => k.endsWith('.rs')))
+      : undefined)
+  if (!entry)
+    throw Error(
+      native
+        ? 'Choose a repository or ZIP with .rs or .rt files.'
+        : 'Choose a repository or ZIP containing .rt files.',
+    )
   return { title, files, entry, revision }
 }
 export function starter() {
@@ -45,7 +58,7 @@ export function starter() {
     'README.md': enc.encode('Edit src/number.rt and compile the src/lib.rt entry point.\n'),
   })
 }
-export function openArchive(title: string, bytes: Uint8Array) {
+export function openArchive(title: string, bytes: Uint8Array, native = false) {
   if (bytes.length > totalMax) throw Error('ZIP exceeds 24 MiB.')
   let total = 0
   const seen = new Set<string>()
@@ -62,7 +75,7 @@ export function openArchive(title: string, bytes: Uint8Array) {
       return true
     },
   })
-  return makeProject(title.replace(/\.zip$/i, ''), entries)
+  return makeProject(title.replace(/\.zip$/i, ''), entries, undefined, native)
 }
 export const archive = (p: Project) => zipSync(p.files, { level: 3 })
 export function textOf(bytes: Uint8Array) {
@@ -93,6 +106,7 @@ export async function githubProject(
   ref: string,
   onProgress: (n: number, total: number) => void,
   signal: AbortSignal,
+  native = false,
 ) {
   const url = new URL(link.trim())
   const id = url.pathname
@@ -132,7 +146,10 @@ export async function githubProject(
   const rows: Row[] = tree.tree.filter((k: Row) => k.type !== 'tree')
   if (rows.some((r) => r.type !== 'blob' || r.mode === '120000'))
     throw Error('This snapshot includes submodules or symbolic links. Use a ZIP of the resolved files.')
-  if (!rows.some((r) => r.path.endsWith('.rt'))) throw Error('No Rattle source in this revision.')
+  if (!rows.some((r) => r.path.endsWith('.rt') || (native && r.path.endsWith('.rs'))))
+    throw Error(
+      native ? 'No Rust or Rattle source in this revision.' : 'No Rattle source in this revision.',
+    )
   if (
     rows.length > countMax ||
     rows.some((r) => !Number.isInteger(r.size) || r.size < 0 || r.size > fileMax) ||
@@ -165,9 +182,9 @@ export async function githubProject(
       }
     }),
   )
-  return makeProject(id, files, sha)
+  return makeProject(id, files, sha, native)
 }
-export async function projectStore(project?: Project): Promise<Project | undefined> {
+export async function projectStore(project?: Project, key = 'workspace'): Promise<Project | undefined> {
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
     const req = indexedDB.open('mki-files', 1)
     req.onupgradeneeded = () => req.result.createObjectStore('drafts')
@@ -178,7 +195,7 @@ export async function projectStore(project?: Project): Promise<Project | undefin
     return await new Promise((resolve, reject) => {
       const t = db.transaction('drafts', project ? 'readwrite' : 'readonly'),
         s = t.objectStore('drafts')
-      const op = project ? s.put(project, 'workspace') : s.get('workspace')
+      const op = project ? s.put(project, key) : s.get(key)
       t.oncomplete = () => resolve(project ?? op.result)
       t.onabort = () => reject(t.error)
     })

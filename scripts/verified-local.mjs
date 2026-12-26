@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { validate } from '../src/verified.ts'
 
+import { terms } from '../src/genesis.ts'
 import { policy } from '../src/guards.ts'
 const run = promisify(execFile)
 const code = randomBytes(24).toString('hex')
@@ -21,7 +22,7 @@ const origins = new Set([
 ])
 let busy = false
 
-async function verify(input, signal, guards) {
+async function verify(input, signal, guards, genesis) {
   const dir = await mkdtemp(join(tmpdir(), 'mki-verified-'))
   try {
     const plan = join(dir, 'plan.json'),
@@ -32,7 +33,12 @@ async function verify(input, signal, guards) {
       await run(
         process.execPath,
         [
-          fileURLToPath(new URL(guards ? './guards.mjs' : './verified.mjs', import.meta.url)),
+          fileURLToPath(
+            new URL(
+              genesis ? './genesis.mjs' : guards ? './guards.mjs' : './verified.mjs',
+              import.meta.url,
+            ),
+          ),
           '--plan',
           plan,
           '--out',
@@ -59,9 +65,11 @@ const server = createServer(async (req, res) => {
     res.end(message)
   }
   res.setHeader('Cache-Control', 'no-store')
+  const native = req.url === '/native' && !!process.env.MKI_PROJECT
+  const genesis = req.url === '/genesis'
   const guards = req.url === '/guards'
   if (
-    (!guards && req.url !== '/verify') ||
+    (!native && !genesis && !guards && req.url !== '/verify') ||
     req.headers.host !== '127.0.0.1:41920' ||
     !origins.has(req.headers.origin)
   )
@@ -89,9 +97,42 @@ const server = createServer(async (req, res) => {
     }
     const input = Buffer.concat(chunks)
     const plan = JSON.parse(input.toString('utf8'))
-    if (guards) policy(plan)
+    if (native) {
+      if (
+        Object.keys(plan).join() !== 'source' ||
+        typeof plan.source !== 'string' ||
+        !/^[0-9a-f]{64}$/.test(plan.source)
+      )
+        return finish(400)
+      const dir = await mkdtemp(join(tmpdir(), 'mki-trusted-'))
+      try {
+        const out = join(dir, 'build.json')
+        const args = [
+          fileURLToPath(new URL('./compile-native.mjs', import.meta.url)),
+          '--project',
+          process.env.MKI_PROJECT,
+          '--source',
+          plan.source,
+          '--out',
+          out,
+        ]
+        if (process.env.MKI_MANIFEST) args.push('--manifest', process.env.MKI_MANIFEST)
+        if (process.env.MKI_PROGRAM) args.push('--program', process.env.MKI_PROGRAM)
+        await run(process.execPath, args, {
+          signal: controller.signal,
+          timeout: 1230000,
+          maxBuffer: 8000000,
+        })
+        res.setHeader('Content-Type', 'application/json')
+        return finish(200, await readFile(out))
+      } finally {
+        await rm(dir, { recursive: true, force: true })
+      }
+    }
+    if (genesis) terms(plan)
+    else if (guards) policy(plan)
     else validate(plan)
-    const report = await verify(input, controller.signal, guards)
+    const report = await verify(input, controller.signal, guards, genesis)
     res.setHeader('Content-Type', 'application/json')
     finish(200, report)
   } catch {

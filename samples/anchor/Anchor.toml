@@ -1,0 +1,5 @@
+[programs.localnet]
+genesis_anchor = "Fg6PaFpoGXkYsidMpWxTWqkZ7FEfcYkgMQHGXSyq8dpe"
+[provider]
+cluster = "Localnet"
+wallet = "~/.config/solana/id.json"
