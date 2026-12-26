@@ -16,7 +16,7 @@ const addr = (k) => address(k.toBase58())
 const hash = (data) => createHash('sha256').update(data).digest('hex')
 const show = (x) => (typeof x === 'bigint' ? x.toString() : x)
 // No RPCs or user keys. All transactions are signed with new in-memory fixture keys.
-export function runSuite({ profile, binary, fixture }) {
+export function runSuite({ profile, binary, fixture }, observer) {
   const cases = [],
     checks = [],
     values = {}
@@ -26,7 +26,7 @@ export function runSuite({ profile, binary, fixture }) {
   if (!Object.hasOwn(profiles, profile) && profile !== 'custom') throw Error('Unknown suite')
   const client = profiles[profile],
     vm = new LiteSVM().withLogBytesLimit(4096n)
-  const key = () => Keypair.generate(),
+  const key = observer?.key ?? (() => Keypair.generate()),
     pk = () => key().publicKey,
     pid = pk()
   const result = {
@@ -90,6 +90,7 @@ export function runSuite({ profile, binary, fixture }) {
     for (const [k, v] of Object.entries(row)) values[k] = String(v)
   }
   function send(label, ix, signers, expect = 'success') {
+    observer?.before(vm, addr(pid), label, ix, signers[0].publicKey)
     vm.expireBlockhash()
     const tx = new Transaction({
       feePayer: signers[0].publicKey,
@@ -124,6 +125,7 @@ export function runSuite({ profile, binary, fixture }) {
       simulationAgrees: agree,
       logs,
     })
+    if (observer) observer.after(vm, cases.at(-1), tx.serialize().length)
     if (!agree) throw Error('Simulation and execution diverged at ' + label)
     if (!pass)
       throw Error(

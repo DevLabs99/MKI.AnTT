@@ -204,7 +204,7 @@ export async function reproduce(first: Build, second: Build) {
   return a
 }
 export type EvidenceBuild = Pick<Build, 'name' | 'version' | 'so' | 'hash' | 'manifest'>
-export function requestFor(build: EvidenceBuild, profile: Suite) {
+export function requestFor(build: EvidenceBuild, profile: Suite, claim: string = models[profile]?.source) {
   requireThat(
     Object.hasOwn(plans, profile) && build.manifest,
     'Select a named test suite and compile first.',
@@ -213,7 +213,7 @@ export function requestFor(build: EvidenceBuild, profile: Suite) {
   let data = ''
   for (let i = 0; i < build.so.length; i += 4096)
     data += String.fromCharCode(...build.so.subarray(i, i + 4096))
-  const draft = { profile, claim: models[profile].source, methods: { lean: '', antt: '' } }
+  const draft = { profile, claim, methods: { lean: '', antt: '' } }
   const body = JSON.stringify({
     action: 'check',
     profile,
@@ -236,8 +236,8 @@ export type Catalog = Record<string, Reference>
 export function refKey(build: Build, broken = false) {
   return broken ? 'counter-plus-one' : build.name
 }
-export async function review(build: EvidenceBuild, profile: Suite, result: Outcome) {
-  const { draft, body } = requestFor(build, profile)
+export async function review(build: EvidenceBuild, profile: Suite, result: Outcome, claim?: string) {
+  const { draft, body } = requestFor(build, profile, claim)
   await verifyResponse(result, body, draft, 'check', build)
   const { vm, proof, trace } = result as ReleaseReceipt
   const parsed = parseClaim(draft.claim, draft.methods)
