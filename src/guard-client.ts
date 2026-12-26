@@ -100,7 +100,11 @@ export function decodeRecord(data: Buffer) {
 }
 // Read the release and deployment at a single RPC context. A new slot always
 // needs a new record, even for an otherwise identical binary.
-export async function checkRegistry(rpc: Connection, program: PublicKey, b: GuardBuild) {
+export async function checkRegistry(
+  rpc: Connection,
+  program: PublicKey,
+  b: Pick<GuardBuild, 'build' | 'commitments'>,
+) {
   if ((await rpc.getGenesisHash()) !== genesis) throw Error('Devnet required.')
   const id = program.toBase58()
   const first = await inspect(rpc, id, b.build)

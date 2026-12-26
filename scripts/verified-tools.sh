@@ -19,5 +19,11 @@ tar -xzf "$root/antt.tar.gz" --no-same-owner -C "$root" --strip-components=1 "ra
 rm "$root/antt.tar.gz" "$root/lean.tar.zst"
 rustup toolchain install nightly-2026-08-15 --profile minimal
 export CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 CARGO_PROFILE_RELEASE_OPT_LEVEL=1
+backend=()
+if [[ ${MKI_LOW_MEMORY:-0} == 1 ]]; then
+  rustup component add rustc-codegen-cranelift-preview --toolchain nightly-2026-08-15
+  backend=(-Zcodegen-backend --config 'profile.release.package.antt-elab.codegen-backend="cranelift"')
+  export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=256 CARGO_PROFILE_RELEASE_OPT_LEVEL=0 RUSTFLAGS="-Zthreads=1 -Cdebuginfo=0"
+fi
 cd "$root/antt"
-cargo +nightly-2026-08-15 build --release --locked -j 3 -p antt -p antt-core
+cargo +nightly-2026-08-15 "${backend[@]}" build --release --locked -j "${MKI_JOBS:-1}" -p antt -p antt-core

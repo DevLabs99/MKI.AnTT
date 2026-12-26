@@ -112,9 +112,15 @@ export async function handle(req, res) {
   }
   if (req.url === '/health' && req.method === 'GET')
     return finish(200, {
-      version: '0.5.0',
+      version: '1.2.0',
       publicReads: directory.publicReads,
       ready: true,
+      settlement: !!(
+        process.env.LEAN_SYSROOT &&
+        process.env.ANTT &&
+        existsSync(join(here, 'genesis.mjs')) &&
+        existsSync(join(here, '../public/engine/rattlec.wasm'))
+      ),
       vm: '1.6.4',
       proofs: !!(process.env.LEAN_SYSROOT && process.env.ANTT),
       protected: !!key.length,
@@ -147,6 +153,13 @@ export async function handle(req, res) {
       chunks.push(part)
     }
     const q = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+    if (q?.action === 'genesis') {
+      if (Object.keys(q).length !== 2) throw Error('Unexpected job parameters.')
+      const { terms } = await import('../src/genesis.ts')
+      terms(q.order)
+      const r = await isolate(q, abort.signal)
+      return finish(r.error ? 422 : 200, r)
+    }
     if (!['proof', 'simulate', 'check'].includes(q?.action)) throw Error('Choose proof, simulate or check')
     if (q.action !== 'simulate') parseClaim(q.claim, q.methods)
     if (q.action !== 'proof') {
