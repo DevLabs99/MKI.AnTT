@@ -1,0 +1,164 @@
+{
+  "format": "mki.guard-evidence/1",
+  "plan": {
+    "creatorBps": "5000",
+    "limit": "1000000",
+    "total": "101"
+  },
+  "commitments": {
+    "binary": "c03ead3f04965185097634fa30fdbd691d2c6d6fa50bf8c671c51a17ed88423c",
+    "specification": "f441f8940fabdfa974b3fcaf166bfc8474bcadff3c6cdf25d736b2a9378d45db",
+    "proof": "fd040648f688030e773479ad954071590b8d65dd7ef835a41bcf0639ce88c406",
+    "compiler": "13e9da0e9ed7291f2c7fc7518ecc3ce53394ddc3025151fcab0c7aa315e1ad41"
+  },
+  "lock": "ea647f9054e0cd0b96e0e459da49f3e033a46d752c7e7d0efc5cc8710c2cc08e",
+  "words": [
+    "101",
+    "50",
+    "51",
+    "0",
+    "101",
+    "50",
+    "5000"
+  ],
+  "native": {
+    "lean": "4.36.0",
+    "antt": "3237c14"
+  },
+  "cases": [
+    {
+      "label": "Create policy vault",
+      "code": 0,
+      "cu": 4555,
+      "bytes": 407
+    },
+    {
+      "label": "Preserve vault rent",
+      "code": 7011,
+      "cu": 2989,
+      "bytes": 438
+    },
+    {
+      "label": "Fund test vault",
+      "code": 0,
+      "cu": 150,
+      "bytes": 311
+    },
+    {
+      "label": "Wrong signer",
+      "code": 2008,
+      "cu": 6843,
+      "bytes": 438
+    },
+    {
+      "label": "Missing signature",
+      "code": 2002,
+      "cu": 535,
+      "bytes": 374
+    },
+    {
+      "label": "Swapped recipients",
+      "code": 7008,
+      "cu": 2385,
+      "bytes": 438
+    },
+    {
+      "label": "Redirect creator",
+      "code": 7008,
+      "cu": 2385,
+      "bytes": 438
+    },
+    {
+      "label": "Incorrect rounding",
+      "code": 7006,
+      "cu": 2532,
+      "bytes": 438
+    },
+    {
+      "label": "Unbalanced payout",
+      "code": 7003,
+      "cu": 2482,
+      "bytes": 438
+    },
+    {
+      "label": "Zero payout",
+      "code": 7002,
+      "cu": 2471,
+      "bytes": 438
+    },
+    {
+      "label": "Over allocation cap",
+      "code": 7002,
+      "cu": 332,
+      "bytes": 323
+    },
+    {
+      "label": "Wrong witness q",
+      "code": 7004,
+      "cu": 2501,
+      "bytes": 438
+    },
+    {
+      "label": "Wrong witness r",
+      "code": 7004,
+      "cu": 2487,
+      "bytes": 438
+    },
+    {
+      "label": "Wrong witness w",
+      "code": 7005,
+      "cu": 2521,
+      "bytes": 438
+    },
+    {
+      "label": "Wrong witness s",
+      "code": 7005,
+      "cu": 2521,
+      "bytes": 438
+    },
+    {
+      "label": "Largest allowed certificate",
+      "code": 0,
+      "cu": 394,
+      "bytes": 323
+    },
+    {
+      "label": "Malformed certificate",
+      "code": 101,
+      "cu": 271,
+      "bytes": 315
+    },
+    {
+      "label": "Guarded payout",
+      "code": 0,
+      "cu": 3090,
+      "bytes": 438
+    },
+    {
+      "label": "Repeated sequence",
+      "code": 7009,
+      "cu": 2430,
+      "bytes": 438
+    },
+    {
+      "label": "Next sequence",
+      "code": 0,
+      "cu": 3090,
+      "bytes": 438
+    },
+    {
+      "label": "Close test vault",
+      "code": 0,
+      "cu": 2228,
+      "bytes": 308
+    }
+  ],
+  "deltas": [
+    "50",
+    "51"
+  ],
+  "storage": {
+    "vault": 128,
+    "record": 232
+  }
+}
