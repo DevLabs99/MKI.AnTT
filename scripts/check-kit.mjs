@@ -14,6 +14,23 @@ for (const required of [
   'release/counter.json',
   'docs/verified.md',
   'tests/verified.mjs',
+  'tests/guards.mjs',
+  'tests/guards-native.mjs',
+  'src/guard-source.json',
+  'src/guard-record.json',
+  'src/guard-client.ts',
+  'src/guards.ts',
+  'src/deployment.ts',
+  'lab/fixtures/guard.rt',
+  'lab/guard-run.mjs',
+  'scripts/guards.mjs',
+  'scripts/guard-devnet.mjs',
+  'scripts/guard-pilot.mjs',
+  'scripts/guard-build.mjs',
+  'scripts/guard-sources.mjs',
+  'proofs/guards/Claim.lean',
+  'proofs/guards/Claim.antt',
+  'docs/guards.md',
 ]) {
   ok(Object.hasOwn(kit, required), 'Missing ' + required)
 }

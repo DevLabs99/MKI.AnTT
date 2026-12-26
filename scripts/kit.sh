@@ -11,6 +11,9 @@ zip -qX "$file" NOTICE.md .gitignore package.json package-lock.json \
   native/client/{Cargo.toml,Cargo.lock,build.rs,src/lib.rs} native/java/src/*.java \
   proofs/*.{lean,antt} proofs/programs/*.lean public/proofs/{index,replays}.json \
   public/licenses/*.txt public/engine/{examples.json,rattlec.wasm,interfaces.wasm,models.wasm,rattle_svm-0.1.0.wasm} \
+  lab/{guard-run.mjs,fixtures/guard.rt} proofs/guards/Claim.{antt,lean} \
+  src/{guard-client.ts,guard-source.json,guard-record.json,guards.ts,deployment.ts} \
+  scripts/{guard-build,guard-sources,guard-devnet,guard-pilot,guards}.mjs tests/{devnet-vm,guards,guards-native}.mjs \
   release/counter.json scripts/{verified.mjs,verified-local.mjs,verified-tools.sh,guard-cost.mjs} tests/verified.mjs \
   src/{verified.ts,verified-records.json} lab/{vm.mjs,models.mjs,sequence.mjs,evidence.mjs} lab/clients/*.ts \
   lab/{fixtures/payout.rt,payout.mjs,prove.mjs,package.json,package-lock.json,guard.mjs,isolate.c} \

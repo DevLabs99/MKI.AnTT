@@ -28,6 +28,7 @@ jobs:
           npm run test:replay
           npm run test:rehearsal
           npm run test:verified
+          npm run test:guards
           node scripts/release.mjs --all --reference
           node scripts/check-kit.mjs
       - name: Prepare pinned native checkers
@@ -36,11 +37,14 @@ jobs:
         run: |
           export LEAN_SYSROOT="$RUNNER_TEMP/checkers/lean" ANTT="$RUNNER_TEMP/checkers/antt"
           npm run test:verified-native
+          npm run test:guards-native
           npm run test:payout-native
           npm run research:guards
           npx --no-install playwright install --with-deps chromium
           VERIFIED_LOCAL=1 npm run test:verified-ui
+          VERIFIED_LOCAL=1 npm run test:guards-ui
           mkdir evidence
+          cp src/guard-record.json evidence/guard.json
           for plan in release/*.json; do
             report="evidence/$(basename "$plan")"
             node scripts/verified.mjs --plan "$plan" --out "$report"
