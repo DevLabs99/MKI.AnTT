@@ -11,6 +11,8 @@ zip -qX "$file" NOTICE.md .gitignore package.json package-lock.json \
   native/client/{Cargo.toml,Cargo.lock,build.rs,src/lib.rs} native/java/src/*.java \
   proofs/*.{lean,antt} proofs/programs/*.lean public/proofs/{index,replays}.json \
   public/licenses/*.txt public/engine/{examples.json,rattlec.wasm,interfaces.wasm,models.wasm,rattle_svm-0.1.0.wasm} \
+  lab/{fixtures/payout.rt,payout.mjs,prove.mjs,package.json,package-lock.json,guard.mjs,isolate.c} \
+  src/{payout.ts,payout-record.json} tests/payout.mjs scripts/{payout,record-payout}.mjs \
   scripts/{release.mjs,release-io.mjs,rehearse.mjs,mki,accept.mts,bridge.sh,wasm.sh,registry.mjs,native-setup.sh,discovery.sh,rattler.sh,proof-worker.mjs} \
   tests/{replay,rehearsal,inspect,interfaces,rpc,tools,worker,catalogue,paired-checks}.mjs src/{engine.ts,replay.ts,rehearsal.ts,program.ts,workspace.ts,verification.ts,interfaces.ts,mki-sdk.ts,vendor/rattlec.js} agents/mki.mts
 # Bundle the shared parser without the execution service.
