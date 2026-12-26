@@ -1,0 +1,48 @@
+-- Two configured recipients. Keys are natural numbers, amounts are base units.
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
+from std.Logic use ◌≢◌
+from std.Bool use cond
+from native.Bool use eqb
+from native.Nat use div-le_of_le-mul, sub-add_cancel, mul-le-mul_right,
+    div-add-mod, add-mul, mul_assoc, mul_comm, mul-add-div
+
+pub floorUnique : (amount q : ℕ) → q * 10000 ≤ amount →
+  amount < (q + 1) * 10000 → q ≡ amount / 10000
+floorUnique amount q lo hi = omega (lo, hi)
+
+pub creatorCap : (total bps : ℕ) → bps ≤ 10000 → bps * total / 10000 ≤ total
+creatorCap total bps h = div-le_of_le-mul 10000 (mul-le-mul_right total h)
+
+pub conserve : (total bps : ℕ) → bps ≤ 10000 →
+  total - (bps * total / 10000) + (bps * total / 10000) ≡ total
+conserve total bps cap = sub-add_cancel (creatorCap total bps cap)
+
+pub remainderUnique : (total bps c t : ℕ) → c + t ≡ total →
+  c ≡ bps * total / 10000 → t ≡ total - (bps * total / 10000)
+remainderUnique total bps c t sum floor = omega (sum, floor)
+
+abbrev pub credit : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+credit key creator treasury c t = cond (eqb key creator) c (cond (eqb key treasury) t 0)
+
+pub creatorCredit : (a b c t : ℕ) → credit a a b c t ≡ c
+creatorCredit a b c t = grind_qf
+
+pub treasuryCredit : (a b c t : ℕ) → b ≢ a → credit b a b c t ≡ t
+treasuryCredit a b c t distinct = grind_qf
+
+pub otherCredit : (k a b c t : ℕ) → k ≢ a → k ≢ b → credit k a b c t ≡ 0
+otherCredit k a b c t x y = grind_qf
+
+-- The fixture divides before multiplying to keep the intermediates small.
+pub splitProduct : (total bps : ℕ) →
+  bps * total / 10000 ≡ total / 10000 * bps + (total % 10000 * bps) / 10000
+splitProduct total bps =
+    let q = total / 10000 in
+    let r = total % 10000 in
+    let expand : bps * total ≡ 10000 * (q * bps) + r * bps =
+        mul_comm bps total
+        ∙ ap (λ x. x * bps) (sym (div-add-mod total 10000))
+        ∙ add-mul (10000 * q) r bps
+        ∙ ap (λ x. x + r * bps) (mul_assoc 10000 q bps) in
+    ap (λ x. x / 10000) expand ∙ mul-add-div (omega) (q * bps) (r * bps)
