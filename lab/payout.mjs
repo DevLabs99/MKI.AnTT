@@ -17,7 +17,7 @@ const encode = (...values) => {
   return data
 }
 
-export async function replayPayouts() {
+export async function replayPayouts(measure) {
   const source = read('fixtures/payout.rt').toString()
   const wasm = new Uint8Array(read('../public/engine/rattlec.wasm')).buffer
   const { lib } = JSON.parse(read('../public/engine/examples.json'))
@@ -79,7 +79,8 @@ export async function replayPayouts() {
       new TransactionInstruction({ programId, keys, data: encode(...amounts) }),
     )
     tx.sign(payer, signer)
-    const wire = getTransactionDecoder().decode(tx.serialize())
+    const serialized = tx.serialize()
+    const wire = getTransactionDecoder().decode(serialized)
     const sim = vm.simulateTransaction(wire)
     const sent = vm.sendTransaction(wire)
     const failed = sent instanceof FailedTransactionMetadata
@@ -97,6 +98,7 @@ export async function replayPayouts() {
       }
     }
     assert.deepEqual(after, expected, row.label + ' account changes')
+    measure?.({ wireBytes: serialized.length, cu: Number(meta.computeUnitsConsumed()), code })
     return { code, cu: Number(meta.computeUnitsConsumed()), balances: balances(after) }
   }
   const seed = call(initial, { label: 'Seed payout', amounts: [40, 20, 20] }, 0)
