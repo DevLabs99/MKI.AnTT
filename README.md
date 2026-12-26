@@ -1,8 +1,10 @@
-# [MKI.AnTT] · 0.9.0
+# [MKI.AnTT] · 1.0.0
 
 A darkroom for Solana development. Flick through seven photographs, compile a Rattle program, check a theorem and compare the build with bytes on devnet. The portable edition runs locally. The full source includes the Java worker, Rust modules, Lean 4 and AnTT examples, MCP server and optional team catalogue.
 
 ## What changed
+
+Version 1.0 adds [Verified Release](docs/verified.md). Open **Compiler → Verified Release** and try the faulty counter. Both arithmetic proofs pass, yet the candidate writes 2 instead of 12 on a clean run and 6 after an upgrade. Compare account bytes and compute costs, add a custom invariant, or replay a complete report with the local native tools and CI. Reports cover the tested model and traces. Independent security review is outstanding.
 
 Version 0.9 adds [Fee rehearsal](docs/payout.md). Open **Compiler → Fee rehearsal** and try **Round up** or **Swap recipients**. Check custom payouts offline, compare a seven-step LiteSVM replay across two builds, and inspect the eight Lean 4 and AnTT model claims. Verification runs off-chain.
 
