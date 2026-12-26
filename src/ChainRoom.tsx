@@ -196,6 +196,7 @@ function Explorer({ params }: { params: URLSearchParams }) {
       const id = setTimeout(() => void run(), 60000)
       return () => clearTimeout(id)
     }
+    return undefined
   }, [watch, pending, net, id, base])
   useEffect(() => {
     if (params.get('program')) void run()
