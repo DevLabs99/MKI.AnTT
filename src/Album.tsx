@@ -69,7 +69,23 @@ function Clock() {
     </time>
   )
 }
+const Genesis = lazy(() => import('./Genesis'))
 export default function Album() {
+  const [hash, setHash] = useState(() => location.hash)
+  useEffect(() => {
+    const update = () => setHash(location.hash)
+    window.addEventListener('hashchange', update)
+    return () => window.removeEventListener('hashchange', update)
+  }, [])
+  return !hash || hash.startsWith('#genesis') ? (
+    <Suspense fallback={<p>Opening Genesis…</p>}>
+      <Genesis route={hash || '#genesis'} />
+    </Suspense>
+  ) : (
+    <FilmAlbum />
+  )
+}
+function FilmAlbum() {
   const [route, go] = useState(where)
   const [index, select] = useState(() =>
     Math.max(
@@ -158,6 +174,7 @@ export default function Album() {
         </button>
         <span className="descriptor">Solana workbench</span>
         <nav>
+          <a href="#genesis">Genesis</a>
           <button
             title="Sound"
             aria-label="Sound"
@@ -338,7 +355,7 @@ export default function Album() {
       )}
       <footer className="status">
         <span>
-          <i /> MKI.AnTT &nbsp; / &nbsp; 1.1.0
+          <i /> MKI.AnTT &nbsp; / &nbsp; 1.2.0
         </span>
         <span>{home ? '←  →  Browse     ↵  Open     1–7  Jump' : 'Esc  Album     ⌘ K  Switch'}</span>
         <span>Rattle + Lean 4 + AnTT</span>

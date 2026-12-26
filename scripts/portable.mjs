@@ -41,6 +41,7 @@ const worker = await build({ ...options, entryPoints: ['src/worker.ts'] })
 const app = await build({
   ...options,
   entryPoints: ['src/main.tsx'],
+  external: ['monaco-editor/*'],
   outdir: '.build/portable',
   loader: { '.woff2': 'dataurl', '.woff': 'dataurl' },
 })

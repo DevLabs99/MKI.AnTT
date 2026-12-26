@@ -1,6 +1,6 @@
 {
   "name": "mki-antt",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "description": "Compile Rattle programs for Solana, test them in LiteSVM and check models with Lean 4 and AnTT.",
@@ -57,7 +57,13 @@
     "rehearse": "node scripts/rehearse.mjs",
     "test:rehearsal": "node --test tests/rehearsal.mjs",
     "test:rehearsal-ui": "node tests/rehearsal-ui.mjs",
-    "test:rehearsal-live": "node tests/rehearsal-live.mjs"
+    "test:rehearsal-live": "node tests/rehearsal-live.mjs",
+    "genesis": "node scripts/genesis.mjs",
+    "genesis:build": "node scripts/compile-native.mjs",
+    "genesis:watch": "node scripts/monitor.mjs",
+    "test:genesis": "node --test tests/genesis.mjs",
+    "test:genesis-native": "node scripts/genesis.mjs --check && node tests/genesis-native.mjs",
+    "test:genesis-ui": "node tests/genesis-ui.mjs"
   },
   "dependencies": {
     "@fontsource/ibm-plex-mono": "^5.2.0",
@@ -77,6 +83,7 @@
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^5.0.4",
     "esbuild": "0.28.2",
+    "monaco-editor": "^0.52.2",
     "playwright": "^1.62.1",
     "prettier": "3.6.2",
     "typescript": "^5.9.3",

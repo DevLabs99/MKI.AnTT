@@ -75,7 +75,7 @@ mkdirSync(dir, { recursive: true })
       await d.saveAs(dir + '/' + file)
       assert(!(await d.failure()))
     }
-    await p.goto(base)
+    await p.goto(base + '#album')
     await p.waitForSelector('.selection')
     await p.evaluate(() => document.fonts.ready)
     await snap('album')

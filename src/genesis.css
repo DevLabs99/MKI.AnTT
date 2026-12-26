@@ -1,0 +1,483 @@
+.genesis {
+  --o: #ff702e;
+  --border: #333335;
+  --panel: #121315;
+  --mint: #8fe7bd;
+  min-height: 100dvh;
+  background: #090a0b;
+  color: #f7f4ed;
+  font:
+    14px/1.5 'IBM Plex Mono',
+    monospace;
+  overflow-wrap: anywhere;
+  --stamp: 'Silkscreen', monospace;
+  --pixel: 'Jersey 10', monospace;
+}
+.genesis main,
+.genesis > header {
+  width: min(1180px, 93%);
+  margin: auto;
+}
+.genesis main {
+  padding: 0 0 32px;
+}
+.genesis > header {
+  padding: 20px 0;
+  min-height: 78px;
+  display: flex;
+  gap: 18px;
+}
+.genesis a {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 7px;
+  color: #d6d4ce;
+  text-decoration: none;
+  line-height: 1.5;
+}
+.genesis p a {
+  display: inline;
+  color: #ffab79;
+}
+.genesis a:hover,
+.genesis a:focus-visible {
+  color: var(--o);
+  text-decoration: underline;
+}
+.genesis .gbrand {
+  font: 32px/1 var(--pixel);
+  gap: 0;
+  color: white;
+  white-space: nowrap;
+}
+.genesis .gbrand img {
+  margin-right: 12px;
+}
+.gbrand em,
+.ghero span,
+.genesis .warn {
+  font-style: normal;
+  color: var(--o);
+}
+.gline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.genesis .grow {
+  justify-content: flex-start;
+}
+.genesis > header .grow {
+  gap: 22px;
+}
+.ghero {
+  position: relative;
+  isolation: isolate;
+  min-height: 232px;
+  display: flex;
+  align-items: center;
+  background: #101113;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  margin-bottom: 20px;
+}
+.ghero img {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 66%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 36%;
+  z-index: -2;
+  animation: gshow 0.24s steps(5);
+}
+.ghero:before,
+.ghero:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(90deg, #101113 0 34%, transparent 67%);
+}
+.ghero:after {
+  background: repeating-linear-gradient(transparent 0 3px, #0003 3px 4px);
+  mask-image: linear-gradient(90deg, transparent, #000);
+}
+.ghero > div {
+  padding: 30px 40px;
+}
+.ghero h1 {
+  font: clamp(88px, 9vw, 138px) / 0.8 var(--pixel);
+  letter-spacing: -0.012em;
+  margin: 8px 0 13px;
+}
+.ghero small,
+.genesis .gchip,
+.genesis footer {
+  font: 13px/1.4 var(--stamp);
+  color: #b8b7b5;
+}
+.ghero small {
+  color: var(--o);
+}
+.ghero p {
+  font-size: 15px;
+  color: #c6c4c2;
+}
+.ghero button {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  background: #0c0c0de0;
+  font-size: 12px;
+}
+.genesis nav {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 22px;
+}
+.genesis nav a {
+  line-height: 1.25;
+  justify-content: center;
+  padding: 15px 6px;
+  font-size: 14px;
+  min-width: 0;
+  color: #b4b3b8;
+}
+.genesis nav a[aria-current] {
+  box-shadow: inset 0 -3px var(--o);
+  color: var(--o);
+  background: #231914;
+}
+.genesis .gcols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+}
+.genesis .gcard {
+  min-width: 0;
+  padding: 24px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  margin-bottom: 18px;
+}
+.genesis h2 {
+  font: normal 37px/0.95 var(--pixel);
+  margin: 0;
+}
+.genesis .gcard > p,
+.genesis details > p {
+  font:
+    13px/1.65 'IBM Plex Mono',
+    monospace;
+  color: #b7b8bb;
+  margin: 14px 0 18px;
+}
+.genesis .gchip {
+  font-size: 12px;
+  border: 1px solid var(--border);
+  padding: 4px 8px;
+}
+.genesis .gcard .good,
+.genesis .gcard .done > span {
+  color: var(--mint);
+}
+.genesis .gcard .warn,
+.genesis .gcard .stop small {
+  color: #ff9665;
+}
+.genesis fieldset {
+  min-inline-size: 0;
+  border: 0;
+  margin: 14px 0;
+  padding: 0;
+}
+.genesis .ginputs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 15px;
+}
+.genesis .ginputs label,
+.genesis fieldset label,
+.genesis .grow label {
+  font:
+    13px/1.5 'IBM Plex Mono',
+    monospace;
+  flex: auto;
+  min-width: 0;
+  color: #c1c1bf;
+  display: grid;
+  gap: 6px;
+}
+.genesis fieldset.gline {
+  align-items: end;
+}
+.genesis :is(input, select, textarea) {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  padding: 10px 12px;
+  background: #0b0c0e;
+  color: #f7f6f0;
+  border: 1px solid #393a3e;
+  border-radius: 0;
+  font:
+    14px/1.45 'IBM Plex Mono',
+    monospace;
+}
+.genesis fieldset > input {
+  flex: 1 1 160px;
+}
+.genesis .ginputs input {
+  font-size: 17px;
+}
+.genesis :is(button, .gcta) {
+  background: #1b1c1f;
+  border: 1px solid #393b3e;
+  color: #f2f1ee;
+  min-height: 38px;
+  padding: 9px 14px;
+  cursor: pointer;
+  font:
+    13px/1.45 'IBM Plex Mono',
+    monospace;
+  border-radius: 0;
+  white-space: normal;
+}
+.genesis :is(button:hover, button[aria-pressed='true'], input:focus, select:focus) {
+  border-color: var(--o);
+  color: #ffae87;
+}
+.genesis :is(button:disabled, fieldset:disabled button) {
+  cursor: default;
+  opacity: 0.55;
+}
+.genesis .gcard .gcta {
+  color: #131212;
+  background: var(--o);
+  font-weight: 600;
+  border-color: var(--o);
+  text-decoration: none;
+}
+.genesis .gcard .gcta:hover {
+  background: #ff9159;
+}
+.genesis .gsummary {
+  padding: 14px 0;
+  border-block: 1px dashed var(--border);
+  margin: 18px 0;
+}
+.genesis .gresults ol {
+  margin: 20px 0;
+  padding: 0;
+  list-style: none;
+}
+.genesis .gresults li {
+  display: grid;
+  grid-template-columns: 32px 1fr auto;
+  align-items: center;
+  border-top: 1px solid var(--border);
+  padding: 20px 0;
+  gap: 10px;
+}
+.gresults li:last-child {
+  border-bottom: 1px solid var(--border);
+}
+.gresults li span {
+  font: 22px/1 var(--pixel);
+  color: #aaa;
+}
+.gresults li b {
+  font-weight: 500;
+}
+.gresults li small {
+  font:
+    12px/1.5 'IBM Plex Mono',
+    monospace;
+  color: #bbbac2;
+}
+.genesis .gfile input {
+  margin-top: 5px;
+  font-size: 12px;
+}
+.genesis .gcard pre {
+  overflow: auto;
+  max-height: 420px;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  white-space: pre-wrap;
+  background: #090b0c;
+  padding: 17px;
+  font:
+    13px/1.7 'IBM Plex Mono',
+    monospace;
+  color: #dadbdc;
+}
+.genesis .gcard details {
+  border-top: 1px solid var(--border);
+  margin-top: 12px;
+  padding-top: 12px;
+}
+.genesis .gcard summary {
+  cursor: pointer;
+  color: #e7e1d9;
+  font-size: 14px;
+}
+.genesis .gcard summary:hover {
+  color: var(--o);
+}
+.genesis .gcard .gid {
+  color: #f6c4a9;
+}
+.genesis footer {
+  font-size: 12px;
+  padding: 24px 0;
+}
+.gedit {
+  display: grid;
+  grid-template-columns: 24% minmax(0, 1fr);
+  border: 1px solid #414249;
+  overflow: hidden;
+}
+.gedit aside {
+  max-height: 435px;
+  overflow: auto;
+  background: #0d0e10;
+  padding: 10px;
+}
+.genesis .gedit aside button {
+  width: 100%;
+  display: block;
+  text-align: left;
+  background: transparent;
+  border-color: transparent;
+  padding: 8px;
+  overflow-wrap: anywhere;
+}
+.genesis .gedit aside button[aria-pressed='true'] {
+  color: var(--o);
+  background: #241a15;
+}
+.genesis .gedit > textarea {
+  height: 435px;
+  resize: vertical;
+}
+.genesis .monaco-editor :is(textarea, button, input) {
+  min-height: 0;
+  padding: 0;
+}
+@keyframes gshow {
+  from {
+    opacity: 0.5;
+    transform: translateX(15px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+@media (max-width: 930px) {
+  .genesis nav {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .genesis .gcols {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .ghero img {
+    width: 72%;
+  }
+}
+@media (max-width: 630px) {
+  .genesis > header {
+    gap: 14px;
+    padding: 16px 0;
+  }
+  .genesis > header .grow {
+    gap: 15px;
+    font-size: 12px;
+  }
+  .genesis .gbrand {
+    font-size: 29px;
+  }
+  .ghero {
+    min-height: 230px;
+    align-items: end;
+  }
+  .ghero img {
+    width: 95%;
+    object-position: 56% 45%;
+  }
+  .ghero:before {
+    background:
+      linear-gradient(0deg, #09090bf5, transparent 87%),
+      linear-gradient(90deg, #101113 0 5%, transparent 59%);
+  }
+  .ghero > div {
+    padding: 15px;
+  }
+  .ghero small {
+    font-size: 10px;
+  }
+  .ghero h1 {
+    font-size: 68px;
+    margin: 6px 0;
+  }
+  .ghero p {
+    font-size: 11px;
+    max-width: 100%;
+  }
+  .ghero button {
+    bottom: auto;
+    top: 10px;
+    right: 10px;
+    padding: 5px;
+    font-size: 11px;
+  }
+  .genesis nav a {
+    padding: 11px 3px;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 12px;
+    text-align: center;
+  }
+  .genesis .gcard {
+    padding: 16px;
+  }
+  .genesis .gcard h2 {
+    font-size: 30px;
+  }
+  .genesis .ginputs {
+    gap: 10px;
+  }
+  .genesis .ginputs label {
+    font-size: 12px;
+  }
+  .genesis .gresults li {
+    grid-template-columns: 25px 1fr;
+    gap: 4px;
+  }
+  .genesis .gresults li small {
+    grid-column: 2;
+  }
+  .genesis .gedit {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .genesis .gedit aside {
+    max-height: 128px;
+  }
+  .genesis .gfile,
+  .genesis .grow label {
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ghero img {
+    animation: none;
+  }
+}

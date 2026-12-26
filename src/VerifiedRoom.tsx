@@ -264,7 +264,7 @@ export default function Verified({ data }: { data: Files }) {
     <section className="vr" aria-label="Verified Release">
       <header>
         <div>
-          <small>V1.1.0 &nbsp; / &nbsp; SOLANA</small>
+          <small>V1.2.0 &nbsp; / &nbsp; SOLANA</small>
           <h2>Verified Release</h2>
           <p>
             Build twice. Check the proofs against real program output. Replay an upgrade with the accounts

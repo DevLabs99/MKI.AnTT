@@ -411,7 +411,7 @@ export default function Rehearsal({ data, snapshot }: { data: Files; snapshot?: 
     <section className="panel rc rh">
       <div className="rc-head">
         <div>
-          <small>v1.1.0 / Upgrade rehearsal</small>
+          <small>v1.2.0 / Upgrade rehearsal</small>
           <h2>What changed between builds?</h2>
           <p>
             Compare two programs under one test suite. Inspect compute costs, account state and the
