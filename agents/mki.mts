@@ -457,6 +457,38 @@ type Rpc = {
   method: string
   params?: { name?: string; arguments?: Args; protocolVersion?: string }
 }
+const unit = { type: 'string', pattern: '^(0|[1-9][0-9]{0,19})$' }
+const orderSchema = { quote: unit, cap: unit, tolerance: unit, received: unit }
+tool(
+  'genesis_policy',
+  'Generate the settlement instruction source, arithmetic model and witness.',
+  orderSchema,
+  Object.keys(orderSchema),
+  async (a) => {
+    const { generateSettlement } = await import('../src/genesis.ts')
+    return generateSettlement(a as import('../src/genesis.ts').Order)
+  },
+)
+tool(
+  'genesis_verify',
+  'Check a generated policy with native Lean, AnTT and LiteSVM. No signing.',
+  orderSchema,
+  Object.keys(orderSchema),
+  async (a) => {
+    const { genesis } = await import('../lab/genesis.mjs')
+    return (await genesis(a)).report
+  },
+)
+tool(
+  'genesis_inspect',
+  'Inspect current Solana program bytes and registry commitments.',
+  { address, cluster },
+  ['address'],
+  async (a) => {
+    const { inspectProgram } = await import('../src/chain.ts')
+    return inspectProgram(String(a.address), (a.cluster ?? 'devnet') as 'devnet' | 'mainnet')
+  },
+)
 function validate(name: string, args: Args) {
   const schema = specifications.find((s) => s.name === name)!.inputSchema
   if (!args || typeof args !== 'object' || Array.isArray(args)) throw Error('Expected an object')
@@ -496,7 +528,7 @@ async function dispatch(q: Rpc) {
         ? asked
         : '2025-06-18',
       capabilities: { tools: {} },
-      serverInfo: { name: 'mki-antt', version: '0.5.0' },
+      serverInfo: { name: 'mki-antt', version: '1.2.0' },
     })
   }
   if (q.method === 'ping') return reply({})
