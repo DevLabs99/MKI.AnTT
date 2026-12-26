@@ -21,6 +21,7 @@ jobs:
         run: |
           npm ci --ignore-scripts --no-audit
           npm ci --prefix lab --ignore-scripts --no-audit
+          node lab/guard.mjs
       - name: Test the workbench and recorded evidence
         run: |
           npm run build
@@ -29,6 +30,8 @@ jobs:
           npm run test:rehearsal
           npm run test:verified
           npm run test:guards
+          npm run test:genesis
+          cargo test --locked --manifest-path native/guard-sdk/Cargo.toml
           node scripts/release.mjs --all --reference
           node scripts/check-kit.mjs
       - name: Prepare pinned native checkers
@@ -38,12 +41,15 @@ jobs:
           export LEAN_SYSROOT="$RUNNER_TEMP/checkers/lean" ANTT="$RUNNER_TEMP/checkers/antt"
           npm run test:verified-native
           npm run test:guards-native
+          npm run test:genesis-native
           npm run test:payout-native
           npm run research:guards
           npx --no-install playwright install --with-deps chromium
           VERIFIED_LOCAL=1 npm run test:verified-ui
           VERIFIED_LOCAL=1 npm run test:guards-ui
+          VERIFIED_LOCAL=1 npm run test:genesis-ui
           mkdir evidence
+          cp src/settlements.json evidence/settlements.json
           cp src/guard-record.json evidence/guard.json
           for plan in release/*.json; do
             report="evidence/$(basename "$plan")"

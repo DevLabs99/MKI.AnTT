@@ -31,6 +31,13 @@ for (const required of [
   'proofs/guards/Claim.lean',
   'proofs/guards/Claim.antt',
   'docs/guards.md',
+  'docs/genesis.md',
+  'src/genesis.ts',
+  'scripts/compile-native.mjs',
+  'public/builds/anchor.json',
+  'lab/genesis.mjs',
+  'native/guard-sdk/src/lib.rs',
+  'src/settlements.json',
 ]) {
   ok(Object.hasOwn(kit, required), 'Missing ' + required)
 }

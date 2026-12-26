@@ -23,3 +23,4 @@ jobs:
           curl --fail --silent --show-error --max-time 60 https://mki-antt.network/mki-tools.zip -o "$RUNNER_TEMP/production.zip"
           cmp "$RUNNER_TEMP/production.zip" public/mki-tools.zip
           ROOT=https://mki-antt.network/ npm run test:verified-ui
+          ROOT=https://mki-antt.network/ npm run test:genesis-ui

@@ -1,0 +1,60 @@
+name: Check settlement
+on:
+  workflow_dispatch:
+    inputs:
+      quote:
+        description: Quoted token units
+        default: '10000'
+        required: true
+      cap:
+        description: Maximum debit and quote per leg
+        default: '1000000'
+        required: true
+      tolerance:
+        description: Slippage in basis points
+        default: '50'
+        required: true
+      received:
+        description: Received token units
+        default: '9950'
+        required: true
+permissions:
+  contents: read
+jobs:
+  settlement:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - name: Validate order
+        env:
+          PLAN: ${{ toJSON(inputs) }}
+        run: |
+          npm ci --ignore-scripts --no-audit
+          npm ci --prefix lab --ignore-scripts --no-audit
+          node --input-type=module <<'JS'
+          import {terms} from './src/genesis.ts'
+          import {writeFileSync} from 'node:fs'
+          const order = JSON.parse(process.env.PLAN)
+          terms(order)
+          writeFileSync('order.json',JSON.stringify(order))
+          JS
+      - name: Check the arithmetic and signed transaction
+        run: |
+          bash scripts/verified-tools.sh "$RUNNER_TEMP/checkers"
+          export LEAN_SYSROOT="$RUNNER_TEMP/checkers/lean" ANTT="$RUNNER_TEMP/checkers/antt"
+          node scripts/genesis.mjs --plan order.json --out receipt.json --elf settlement.so
+      - if: always() && hashFiles('receipt.json') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: settlement
+          retention-days: 14
+          path: |
+            receipt.json
+            order.json
+            settlement.so

@@ -1,10 +1,12 @@
-# [MKI.AnTT] · 1.1.0
+# [MKI.AnTT] · 1.2.0
 
 A darkroom for Solana development. Flick through seven photographs, compile a Rattle program, check a theorem and compare the build with bytes on devnet. The portable edition runs locally. The full source includes the Java worker, Rust modules, Lean 4 and AnTT examples, MCP server and optional team catalogue.
 
 ## What changed
 
-Version 1.1 adds [On-chain guards](docs/guards.md). Open **Compiler → On-chain guards** to set a fee split and payout limit, build a Solana program, and inspect the generated Lean 4 and AnTT proofs. Try changing the remainder by one. Replay signed transactions in LiteSVM or compare a devnet release against its registry account. The model checkers run off-chain. The program checks a small arithmetic certificate before moving lamports. This prototype is for testing only.
+[Genesis](docs/genesis.md) opens with a settlement rehearsal. Try the 9,950 and 9,949 presets to compare an atomic token transfer with a rollback. Rebuild in the browser, run fresh Lean 4, AnTT and LiteSVM checks locally, or inspect a release record. **Studio** adds Rust and Anchor projects with a trusted local compiler. **DeFi lab**, **Replay** and **Proof explorer** read Solana state without signing. Open **Album** for the seven original desks.
+
+Version 1.1 introduced [On-chain guards](docs/guards.md). Open **Compiler → On-chain guards** to set a fee split and payout limit, build a Solana program, and inspect the generated Lean 4 and AnTT proofs. Try changing the remainder by one. Replay signed transactions in LiteSVM or compare a devnet release against its registry account. The model checkers run off-chain. The program checks a small arithmetic certificate before moving lamports. This prototype is for testing only.
 
 Version 1.0 adds [Verified Release](docs/verified.md). Open **Compiler → Verified Release** and try the faulty counter. Both arithmetic proofs pass, yet the candidate writes 2 instead of 12 on a clean run and 6 after an upgrade. Compare account bytes and compute costs, add a custom invariant, or replay a complete report with the local native tools and CI. Reports cover the tested model and traces. Independent security review is outstanding.
 
@@ -48,7 +50,7 @@ Open [127.0.0.1:5173](http://127.0.0.1:5173). Use the arrow keys or drag a slide
 | Verify | Local executable equality, program-data comparisons, public GitHub file import, upgrade authority and portable receipts |
 | Network | Mainnet and devnet reads, epoch, validators, reported versions, TPS, vote lag, concentration, recent blocks, account activity and an optional M0 discovery client checkout |
 | Archive | Search and export example sources and saved devnet matches. Moderated community directory and optional team catalogue |
-| Agents | Nine HTTP tools, OpenAPI, TypeScript SDK, 23 local stdio tools and upstream connection instructions |
+| Agents | Nine HTTP tools, OpenAPI, TypeScript SDK, 26 local stdio tools and upstream connection instructions |
 
 ### Checks and trust boundaries
 
