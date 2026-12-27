@@ -137,7 +137,7 @@
 }
 .genesis nav {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(7, 1fr);
   border-bottom: 1px solid var(--border);
   margin-bottom: 22px;
 }
@@ -479,5 +479,111 @@
 @media (prefers-reduced-motion: reduce) {
   .ghero img {
     animation: none;
+  }
+}
+
+.ghero h1.xe-title {
+  font-size: clamp(60px, 6.9vw, 102px);
+}
+.xe fieldset label,
+.xe-venues,
+.xe fieldset > .gline {
+  margin: 14px 0;
+}
+.xe fieldset .ginputs label {
+  margin: 0;
+}
+.xe-venues,
+.xe-values {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.xe-venues button {
+  justify-content: center;
+}
+.xe-venues button[aria-pressed='true'] {
+  background: #281b15;
+}
+.xe-values > div {
+  border-left: 2px solid var(--border);
+  padding: 5px 12px;
+  color: #bfc1c7;
+  background: #0b0c0e;
+  font-size: 12px;
+}
+.xe-values > div:last-child {
+  border-left-color: var(--o);
+}
+.xe-values strong {
+  display: block;
+  font: normal clamp(23px, 2.5vw, 38px) / 1.2 var(--pixel);
+  color: #fbf7ed;
+}
+.xe-values > div:last-child strong {
+  color: #ff8c54;
+}
+.xe-cases {
+  display: grid;
+  gap: 4px;
+}
+.genesis .xe-cases button {
+  display: flex;
+  justify-content: space-between;
+  min-width: 0;
+  padding: 7px 12px;
+  text-align: left;
+  background: #191a1c;
+  border-color: transparent;
+}
+.genesis .xe-cases button[aria-pressed='true'] {
+  border-color: #bc683e;
+  background: #281c16;
+}
+.xe-cases span:last-child {
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  text-align: right;
+}
+.xe-deltas {
+  font-size: 12px;
+  color: var(--mint);
+}
+.xe-why {
+  min-height: 60px;
+}
+.xe p:empty {
+  display: none;
+}
+@media (max-width: 930px) {
+  .genesis nav {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .genesis nav a:last-child {
+    grid-column: span 2;
+  }
+}
+@media (max-width: 630px) {
+  .ghero h1.xe-title {
+    font-size: clamp(36px, 10.9vw, 64px);
+  }
+  .xe-values > div {
+    font-size: 11px;
+    padding: 5px 7px;
+  }
+  .genesis .xe-cases button {
+    padding: 6px;
+    font-size: 12px;
+  }
+  .xe-cases span:last-child {
+    font-size: 11px;
+  }
+  .xe-why {
+    min-height: 0;
+  }
+  .xe fieldset .ginputs label + label {
+    margin-top: 10px;
   }
 }

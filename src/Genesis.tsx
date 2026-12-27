@@ -1,6 +1,7 @@
 import { useState, useEffect, lazy, Suspense, useRef } from 'react'
 import {
   ArrowUpRight,
+  ArrowRightLeft,
   Play,
   Download,
   ChevronRight,
@@ -32,7 +33,9 @@ import './genesis.css'
 const Studio = lazy(() => import('./Studio'))
 const ChainRoom = lazy(() => import('./ChainRoom'))
 const Publish = lazy(() => import('./Publish'))
+const Execution = lazy(() => import('./Execution'))
 const tabs = [
+  ['execution', 'Execution', ArrowRightLeft],
   ['settlement', 'Settlement', ShieldCheck],
   ['studio', 'Studio', SquareTerminal],
   ['defi', 'DeFi lab', Activity],
@@ -72,7 +75,7 @@ function OrderPanel({ link }: { link?: URLSearchParams }) {
   }
   const src = limits ? generateSettlement(order) : null
   function reset(p: Order) {
-    if (link) location.hash = '#genesis'
+    if (link) location.hash = '#genesis/settlement'
     set(p)
     show(undefined)
     say('')
@@ -427,7 +430,7 @@ function Agents() {
       </div>
       <pre>
         {
-          'npm ci\nnpm run lab:prepare\nbash scripts/verified-tools.sh .tools/verified\nexport LEAN_SYSROOT="$PWD/.tools/verified/lean" ANTT="$PWD/.tools/verified/antt"\nnpm run genesis -- --out receipt.json\nnpm run verified:serve'
+          'npm ci\nnpm run lab:prepare\nbash scripts/verified-tools.sh .tools/verified\nexport LEAN_SYSROOT="$PWD/.tools/verified/lean" ANTT="$PWD/.tools/verified/antt"\nnpm run execution -- --pool 5rCf1DM8LjKTw4YqhnoLcngyZYeNnQqztScTogYHAS6 --amount 10000000 --side AtoB --tolerance 50 --out swap.json\nnpm run verified:serve'
         }
       </pre>
       <h2>Automate a release</h2>
@@ -437,7 +440,7 @@ function Agents() {
       </p>
       <pre>
         {
-          'node agents/mki.mts\nnpm run genesis -- --plan order.json --verify receipt.json\nnpm run genesis:watch -- --program PROGRAM_ID --network devnet'
+          'node agents/mki.mts\nnpm run execution -- --verify swap.json --replay\nnpm run genesis -- --plan order.json --verify receipt.json\nnpm run genesis:watch -- --program PROGRAM_ID --network devnet'
         }
       </pre>
       <p>
@@ -453,7 +456,7 @@ export default function Genesis({ route, contractAddress }: { route: string; con
   const [ca, showCA] = useState(false)
   const [path, query] = route.split('?'),
     params = new URLSearchParams(query)
-  const current = path.split('/')[1] || 'settlement'
+  const current = path.split('/')[1] || 'execution'
   const tab = tabs.find((t) => t[0] === current)?.[0] ?? 'settlement'
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -490,7 +493,7 @@ export default function Genesis({ route, contractAddress }: { route: string; con
             {contractAddress}
           </div>
         )}
-        {tab === 'settlement' && (
+        {(tab === 'execution' || tab === 'settlement') && (
           <div className="ghero">
             <img
               key={frame}
@@ -498,15 +501,30 @@ export default function Genesis({ route, contractAddress }: { route: string; con
               alt="Penguin at the Solana workbench"
             />
             <div>
-              <small>V1.2.0 &nbsp; / &nbsp; SOLANA WORKBENCH</small>
-              <h1>
-                Genesis<span>.</span>
-              </h1>
-              <p>
-                Write a program. Test the trade.
-                <br />
-                Check what actually settles.
-              </p>
+              <small>V1.3.0 &nbsp; / &nbsp; SOLANA WORKBENCH</small>
+              {tab === 'execution' ? (
+                <>
+                  <h1 className="xe-title">
+                    Verified <span>Execution</span>
+                  </h1>
+                  <p>
+                    Rehearse a Meteora swap in LiteSVM.
+                    <br />
+                    See what happens one unit below the minimum.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <h1>
+                    Genesis<span>.</span>
+                  </h1>
+                  <p>
+                    Write a program. Test the trade.
+                    <br />
+                    Check what actually settles.
+                  </p>
+                </>
+              )}
             </div>
             <button aria-label="Next photograph" onClick={() => setFrame((frame + 1) % frames.length)}>
               0{frame + 1} / 06 <ChevronRight />
@@ -522,7 +540,9 @@ export default function Genesis({ route, contractAddress }: { route: string; con
           ))}
         </nav>
         <Suspense fallback={<p>Opening workspace…</p>}>
-          {tab === 'settlement' ? (
+          {tab === 'execution' ? (
+            <Execution />
+          ) : tab === 'settlement' ? (
             <OrderPanel key={route} link={current === 'receipt' ? params : undefined} />
           ) : tab === 'studio' ? (
             <Studio />
@@ -533,7 +553,7 @@ export default function Genesis({ route, contractAddress }: { route: string; con
           )}
         </Suspense>
         <footer className="gline">
-          <span>MKI.AnTT / 1.2.0</span>
+          <span>MKI.AnTT / 1.3.0</span>
           <a href="#compiler">Classic compiler ↗</a>
           <a href="#prover">Proof lab ↗</a>
           <a href="#archive">Archive ↗</a>
