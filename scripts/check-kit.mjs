@@ -3,6 +3,14 @@ import { readFileSync } from 'node:fs'
 import { deepStrictEqual, ok } from 'node:assert'
 const kit = unzipSync(readFileSync('public/mki-tools.zip'))
 for (const required of [
+  'src/execution.ts',
+  'src/market.mjs',
+  'src/execution-records.json',
+  'lab/execution.mjs',
+  'scripts/execution.mjs',
+  'tests/execution.mjs',
+  'tests/execution-native.mjs',
+  'docs/execution.md',
   'scripts/verified.mjs',
   'scripts/verified-tools.sh',
   'scripts/verified-local.mjs',

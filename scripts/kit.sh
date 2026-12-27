@@ -7,6 +7,7 @@ file=".build/mki-tools-$$.zip"
 stage=$(mktemp -d .build/kit-XXXXXXXX)
 trap 'rm -f "$file"; rm -rf "$stage"' EXIT
 zip -qX "$file" NOTICE.md .gitignore package.json package-lock.json \
+  lab/execution.mjs scripts/execution.mjs tests/{execution,execution-native}.mjs src/{execution.ts,execution-records.json,market.mjs} \
   lab/{genesis,job,server,network,directory,ecosystem}.mjs scripts/{genesis,genesis-compile,compile-native,monitor}.mjs \
   src/{genesis.ts,settlements.json,chain.ts,settlement-client.ts,pools.json,native-build.ts,templates.json} \
   samples/{rust,anchor}/{Cargo.lock,Cargo.toml,src/lib.rs} samples/anchor/Anchor.toml public/builds/{rust,anchor}.json \
