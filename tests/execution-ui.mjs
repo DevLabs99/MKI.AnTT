@@ -46,6 +46,16 @@ try {
     await show(r.id)
     await fit()
     await page.screenshot({ path: '.build/execution' + i + '.png', fullPage: true })
+    if (process.env.MKI_PUBLIC_QUOTES) {
+      await button('Get live quote').click()
+      await page.waitForFunction(() => !document.querySelector('.xe fieldset')?.disabled, null, {
+        timeout: 185000,
+      })
+      assert.match(await status.innerText(), /^Read-only quote/)
+      await show('Fresh quote · ' + r.q.venue)
+      await fit()
+      await button(r.q.venue).click()
+    }
     await button('Rebuild example').click()
     await verify()
     await page.getByText('At the minimum', { exact: true }).click()
@@ -66,13 +76,11 @@ try {
   assert.equal(await page.getByText('Deploy and record on devnet').count(), 0)
   const bad = structuredClone(records[1])
   bad.cases[2].output = '1'
-  await page
-    .getByLabel('Import receipt')
-    .setInputFiles({
-      name: 'changed.json',
-      mimeType: 'application/json',
-      buffer: Buffer.from(JSON.stringify(bad)),
-    })
+  await page.getByLabel('Import receipt').setInputFiles({
+    name: 'changed.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(bad)),
+  })
   await page.getByText(/Unexpected execution trace/).waitFor()
   await page.getByLabel('Input · raw units').fill('0')
   assert(await button('Get live quote').isDisabled())
@@ -80,7 +88,7 @@ try {
   await page.getByText('Run a fresh simulation', { exact: true }).click()
   assert(await button('Run rehearsal').isDisabled())
   await fit()
-  if (!process.env.ROOT) assert.deepEqual(posts, [])
+  if (!process.env.ROOT && !process.env.MKI_PUBLIC_QUOTES) assert.deepEqual(posts, [])
   if (process.env.MKI_LIVE_TEST && !process.env.ROOT) {
     child = spawn(process.execPath, ['scripts/verified-local.mjs'], {
       stdio: ['ignore', 'pipe', 'inherit'],

@@ -32,6 +32,7 @@ jobs:
           npm run test:guards
           npm run test:genesis
           npm run test:execution
+          node --test tests/browser-quote.mjs
           cargo test --locked --manifest-path native/guard-sdk/Cargo.toml
           node scripts/release.mjs --all --reference
           node scripts/check-kit.mjs

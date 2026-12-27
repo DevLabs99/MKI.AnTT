@@ -1,5 +1,6 @@
 import { lazy, useState, useRef, useEffect, Suspense } from 'react'
 import { ArrowRight, Check, Download, Play, RotateCcw } from 'lucide-react'
+import { BrowserQuoteRpc } from './browser-quote'
 import { asset } from './asset'
 import { compile, save, type Files } from './program'
 import {
@@ -113,7 +114,7 @@ export default function Execution() {
       } else if (mode === 'record') r = preset
       else {
         say('Reading confirmed mainnet accounts…')
-        const { snapshot } = await market.capture(order)
+        const { snapshot } = await market.capture(order, false, new BrowserQuoteRpc(signal))
         const q = (await market.quote(order, snapshot)) as SwapQuote
         if (!signal.aborted) {
           display({ q, origin: 'Fresh quote' })
@@ -267,7 +268,7 @@ export default function Execution() {
           </p>
           <p>
             Classic SPL accounts only. No wallet or mainnet broadcast. Live quotes send the pool address to
-            Solana RPC.
+            PublicNode’s Solana RPC.
           </p>
         </section>
         <section className="gcard">
