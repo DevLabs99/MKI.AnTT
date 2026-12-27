@@ -458,6 +458,33 @@ type Rpc = {
   params?: { name?: string; arguments?: Args; protocolVersion?: string }
 }
 const unit = { type: 'string', pattern: '^(0|[1-9][0-9]{0,19})$' }
+const swapSchema = {
+  pool: address,
+  side: { type: 'string', enum: ['AtoB', 'BtoA'] },
+  amount: unit,
+  tolerance: unit,
+}
+tool(
+  'execution_quote',
+  'Read a confirmed Meteora exact-input quote. Raw input units and integer bps. No wallet.',
+  swapSchema,
+  Object.keys(swapSchema),
+  async (a) => {
+    const { capture, quote } = await import('../src/market.mjs')
+    const request = a as import('../src/execution.ts').Request13
+    return quote(request, (await capture(request)).snapshot)
+  },
+)
+tool(
+  'execution_rehearse',
+  'Check a Meteora swap and five boundary cases in local LiteSVM. Returns unsigned evidence. Never broadcasts.',
+  swapSchema,
+  Object.keys(swapSchema),
+  async (a) => {
+    const { execute } = await import('../lab/execution.mjs')
+    return (await execute(a)).report
+  },
+)
 const orderSchema = { quote: unit, cap: unit, tolerance: unit, received: unit }
 tool(
   'genesis_policy',
@@ -528,7 +555,7 @@ async function dispatch(q: Rpc) {
         ? asked
         : '2025-06-18',
       capabilities: { tools: {} },
-      serverInfo: { name: 'mki-antt', version: '1.2.0' },
+      serverInfo: { name: 'mki-antt', version: '1.3.0' },
     })
   }
   if (q.method === 'ping') return reply({})
