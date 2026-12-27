@@ -163,13 +163,14 @@ export async function inspectProgram(address: string, network: Cluster, rpc = co
       r.length > BigInt(bytes.length) ||
       r.deployment !== slot ||
       r.target !== address ||
-      r.policy !== 1n ||
+      ![1n, 2n].includes(r.policy) ||
       r.recorded < slot ||
       r.recorded > BigInt(context.slot)
     )
       throw Error('Invalid release metadata.')
     const len = Number(r.length)
     receipt = {
+      version: Number(r.policy),
       hashes: r.hashes,
       publisher: r.publisher,
       slot: String(r.recorded),

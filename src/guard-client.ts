@@ -5,6 +5,13 @@ import { digest } from './engine.ts'
 import type { Commitments, GuardBuild } from './guards.ts'
 const loader = new PublicKey('BPFLoaderUpgradeab1e11111111111111111111111')
 const fields = ['binary', 'specification', 'proof', 'compiler'] as const
+const extended = [...fields, 'source', 'rehearsal'] as const
+export type ExecutionCommitments = Commitments & { source: string; rehearsal: string }
+type RecordHashes = Commitments | ExecutionCommitments
+function keysFor(hashes: RecordHashes) {
+  if ('source' in hashes !== 'rehearsal' in hashes) throw Error('Incomplete execution record.')
+  return 'source' in hashes ? extended : fields
+}
 const meta = (pubkey: PublicKey, isWritable = false, isSigner = false) => ({ pubkey, isWritable, isSigner })
 function word(n: bigint) {
   const b = Buffer.alloc(8)
@@ -60,11 +67,11 @@ export function publishRecord(
   publisher: PublicKey,
   slot: bigint,
   length: bigint,
-  hashes: Commitments,
+  hashes: RecordHashes,
 ) {
   const record = recordAddress(programId, target, slot)
-  const digests = fields.map((field) => {
-    const s = hashes[field]
+  const digests = keysFor(hashes).map((field) => {
+    const s = (hashes as ExecutionCommitments)[field]
     if (!/^[a-f0-9]{64}$/.test(s)) throw Error('Malformed commitment.')
     return Buffer.from(s, 'hex')
   })
@@ -78,16 +85,29 @@ export function publishRecord(
       meta(SystemProgram.programId),
       meta(loader),
     ],
-    data: Buffer.concat([pack(2, [slot, length]), Buffer.from([128, 0, 0, 0]), ...digests]),
+    data: Buffer.concat([pack(2, [slot, length]), Buffer.from([digests.length * 32, 0, 0, 0]), ...digests]),
   })
 }
 export function decodeRecord(data: Buffer) {
-  if (data.length !== 232 || !data.subarray(0, 8).equals(Buffer.from([32, 45, 56, 79, 163, 113, 198, 68])))
+  if (
+    ![232, 296].includes(data.length) ||
+    !data.subarray(0, 8).equals(Buffer.from([32, 45, 56, 79, 163, 113, 198, 68]))
+  )
     throw Error('Unexpected registry layout.')
   const key = (offset: number) => new PublicKey(data.subarray(offset, offset + 32)).toBase58()
-  const hashes = Object.fromEntries(
+  const policy = data.readBigUInt64LE(200)
+  if (policy !== (data.length === 296 ? 2n : 1n)) throw Error('Mismatched release record version.')
+  const base = Object.fromEntries(
     fields.map((k, i) => [k, data.subarray(72 + 32 * i, 104 + 32 * i).toString('hex')]),
   ) as Commitments
+  const hashes: RecordHashes =
+    policy === 1n
+      ? base
+      : {
+          ...base,
+          source: data.subarray(232, 264).toString('hex'),
+          rehearsal: data.subarray(264, 296).toString('hex'),
+        }
   return {
     target: key(8),
     publisher: key(40),
@@ -103,7 +123,7 @@ export function decodeRecord(data: Buffer) {
 export async function checkRegistry(
   rpc: Connection,
   program: PublicKey,
-  b: Pick<GuardBuild, 'build' | 'commitments'>,
+  b: Pick<GuardBuild, 'build'> & { commitments: RecordHashes },
 ) {
   if ((await rpc.getGenesisHash()) !== genesis) throw Error('Devnet required.')
   const id = program.toBase58()
@@ -138,12 +158,14 @@ export async function checkRegistry(
   if (
     r.target !== id ||
     r.publisher !== new PublicKey(pd.data.subarray(13, 45)).toBase58() ||
-    r.policy !== 1n ||
+    r.policy !== ('source' in b.commitments ? 2n : 1n) ||
     r.deployment !== slot ||
     r.recorded < slot ||
     r.recorded > BigInt(context.slot) ||
     r.length !== BigInt(b.build.so.length) ||
-    fields.some((k) => r.hashes[k] !== b.commitments[k])
+    keysFor(b.commitments).some(
+      (k) => (r.hashes as ExecutionCommitments)[k] !== (b.commitments as ExecutionCommitments)[k],
+    )
   )
     throw Error('Record, authority or release commitments differ.')
   return {

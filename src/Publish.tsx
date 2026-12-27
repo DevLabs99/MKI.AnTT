@@ -3,9 +3,14 @@ import { PublicKey, Transaction } from '@solana/web3.js'
 import { devnetConnection, inspect, type Wallet } from './deployment'
 import { publishRecord, recordAddress, checkRegistry } from './guard-client'
 import type { Settlement } from './genesis.ts'
+import type { ExecutionCommitments } from './guard-client.ts'
 import Devnet from './Devnet'
 
-export default function Publish({ b }: { b: Settlement }) {
+export default function Publish({
+  b,
+}: {
+  b: Pick<Settlement, 'build'> & { commitments: Settlement['commitments'] | ExecutionCommitments }
+}) {
   const [id, enter] = useState(''),
     [msg, say] = useState(''),
     [pending, busy] = useState(false),
@@ -72,8 +77,8 @@ export default function Publish({ b }: { b: Settlement }) {
       <Devnet result={b.build} />
       <h2>Register this build</h2>
       <p>
-        Use the upgrade authority to publish four build commitments. The record is an authority statement.
-        Registration spends test SOL.
+        Use the upgrade authority to publish {'source' in b.commitments ? 'six execution' : 'four build'}{' '}
+        commitments. The record is an authority statement. Registration spends test SOL.
       </p>
       <fieldset className="gline grow" disabled={pending}>
         <label>

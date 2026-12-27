@@ -47,3 +47,37 @@ mod tests {
         }
     }
 }
+
+/// Encode both checks for an exact-input v2 guard. Use the same six accounts
+/// and place the corresponding venue instruction between the two checks.
+pub fn execution(
+    before_in: u64,
+    before_out: u64,
+    amount: u64,
+    quote: u64,
+    bps: u64,
+) -> Option<([u8; 17], [u8; 73])> {
+    if amount == 0 || amount > before_in || before_out.checked_add(quote).is_none() {
+        return None;
+    }
+    let end = settle(before_in, before_out, quote, bps, amount.max(quote))?;
+    let mut start = [0u8; 17];
+    start.copy_from_slice(&end[..17]);
+    start[0] = 6;
+    Some((start, end))
+}
+#[cfg(test)]
+mod execution_tests {
+    use super::*;
+    #[test]
+    fn different_units() {
+        let (start, end) = execution(10000002, 0, 10000000, 4555801935, 50).unwrap();
+        assert_eq!(start[0], 6);
+        assert_eq!(end[0], 5);
+        assert_eq!(start[1..], end[1..17]);
+        assert_eq!(end[33..41], 4533022926u64.to_le_bytes());
+        assert!(execution(1, 0, 2, 10, 50).is_none());
+        assert!(execution(2, u64::MAX, 2, 1, 50).is_none());
+        assert!(execution(10, 0, 0, 1, 0).is_none());
+    }
+}
