@@ -24,3 +24,4 @@ jobs:
           cmp "$RUNNER_TEMP/production.zip" public/mki-tools.zip
           ROOT=https://mki-antt.network/ npm run test:verified-ui
           ROOT=https://mki-antt.network/ npm run test:genesis-ui
+          ROOT=https://mki-antt.network/ npm run test:execution-ui
