@@ -66,10 +66,11 @@ const server = createServer(async (req, res) => {
   }
   res.setHeader('Cache-Control', 'no-store')
   const native = req.url === '/native' && !!process.env.MKI_PROJECT
+  const execution = req.url === '/execution'
   const genesis = req.url === '/genesis'
   const guards = req.url === '/guards'
   if (
-    (!native && !genesis && !guards && req.url !== '/verify') ||
+    (!native && !execution && !genesis && !guards && req.url !== '/verify') ||
     req.headers.host !== '127.0.0.1:41920' ||
     !origins.has(req.headers.origin)
   )
@@ -128,6 +129,19 @@ const server = createServer(async (req, res) => {
       } finally {
         await rm(dir, { recursive: true, force: true })
       }
+    }
+    if (execution) {
+      const { parseRequest } = await import('../src/execution.ts')
+      const request = parseRequest(plan)
+      const { capture } = await import('../src/market.mjs')
+      const { snapshot, elf } = await capture(request, true)
+      const { isolate } = await import('../lab/server.mjs')
+      const r = await isolate(
+        { action: 'execution', request, snapshot, elf: elf.toString('base64') },
+        controller.signal,
+      )
+      res.setHeader('Content-Type', 'application/json')
+      return finish(r.error ? 422 : 200, JSON.stringify(r))
     }
     if (genesis) terms(plan)
     else if (guards) policy(plan)

@@ -112,7 +112,13 @@ export async function handle(req, res) {
   }
   if (req.url === '/health' && req.method === 'GET')
     return finish(200, {
-      version: '1.2.0',
+      version: '1.3.0',
+      execution: !!(
+        process.env.LEAN_SYSROOT &&
+        process.env.ANTT &&
+        existsSync(join(here, 'execution.mjs')) &&
+        existsSync(join(here, '../public/engine/rattlec.wasm'))
+      ),
       publicReads: directory.publicReads,
       ready: true,
       settlement: !!(
@@ -153,6 +159,19 @@ export async function handle(req, res) {
       chunks.push(part)
     }
     const q = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+    if (q?.action === 'execution' || q?.action === 'quote') {
+      if (Object.keys(q).length !== 2) throw Error('Unexpected job parameters.')
+      const { parseRequest } = await import('../src/execution.ts')
+      const request = parseRequest(q.request)
+      const { capture, quote } = await import('../src/market.mjs')
+      const { snapshot, elf } = await capture(request, q.action === 'execution')
+      if (!elf) return finish(200, { snapshot, q: await quote(request, snapshot) })
+      const r = await isolate(
+        { action: 'execution', request, snapshot, elf: elf.toString('base64') },
+        abort.signal,
+      )
+      return finish(r.error ? 422 : 200, r)
+    }
     if (q?.action === 'genesis') {
       if (Object.keys(q).length !== 2) throw Error('Unexpected job parameters.')
       const { terms } = await import('../src/genesis.ts')

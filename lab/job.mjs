@@ -5,7 +5,12 @@ import { readFileSync } from 'node:fs'
 const input = JSON.parse(readFileSync(0, 'utf8'))
 const mode = input.action
 try {
-  if (mode === 'genesis') {
+  if (mode === 'execution') {
+    const { report } = await (
+      await import('./execution.mjs')
+    ).execute(input.request, { snapshot: input.snapshot, elf: Buffer.from(input.elf, 'base64') })
+    process.stdout.write(JSON.stringify(report))
+  } else if (mode === 'genesis') {
     const { report } = await (await import('./genesis.mjs')).genesis(input.order)
     process.stdout.write(JSON.stringify(report))
   } else {
