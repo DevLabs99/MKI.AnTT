@@ -1,6 +1,7 @@
 // Shared browser / CLI adapter for the v2 Kit SDKs. Discovery never supplies
 // prices. All inputs to the executable quote come from one confirmed bank.
 import DLMM, {
+  getFeeMode,
   deriveBinArray,
   deriveBinArrayBitmapExtension,
   getLbPairDecoder,
@@ -17,6 +18,7 @@ import { programData } from './guard-client.ts'
 import { digest } from './engine.ts'
 import { SPL } from './settlement-client.ts'
 import { certificate } from './guards.ts'
+import { genesis } from './deployment.ts'
 import { actor, parseRequest } from './execution.ts'
 
 const clockId = String(SYSVAR_CLOCK_PUBKEY),
@@ -74,9 +76,15 @@ export async function capture(
     fetch: (u, o) => fetch(u, { ...o, signal: AbortSignal.timeout(45000) }),
   }),
 ) {
+  return readMarket(request, withBinary, rpc, '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d')
+}
+export function captureDevnet(request, rpc, withBinary = false) {
+  return readMarket(request, withBinary, rpc, genesis)
+}
+async function readMarket(request, withBinary, rpc, expected) {
   const { pool, side } = parseRequest(request)
-  if ((await rpc.getGenesisHash()) !== '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d')
-    throw Error('Expected mainnet account data.')
+  if ((await rpc.getGenesisHash()) !== expected)
+    throw Error(expected === genesis ? 'Expected devnet account data.' : 'Expected mainnet account data.')
   const bitmap = (await deriveBinArrayBitmapExtension(pool, programs[0]))[0]
   const first = await read(rpc, [pool, bitmap], 0)
   const p = decodePool(account(first.records[pool])),
@@ -131,7 +139,7 @@ function frozen(records) {
   }
   return { getMultipleAccounts: (keys) => result(keys.map(get)), getAccountInfo: (key) => result(get(key)) }
 }
-export async function quote(request, snapshot, user = actor) {
+export async function quote(request, snapshot, user = actor, exactOut = false) {
   const { pool, side, amount, tolerance } = parseRequest(request)
   const { slot, records } = snapshot
   const p = decodePool(account(records[pool])),
@@ -161,7 +169,8 @@ export async function quote(request, snapshot, user = actor) {
     rpc = frozen(records)
   const quantity = BigInt(amount),
     bps = Number(tolerance)
-  let out,
+  let input = quantity,
+    out,
     fee,
     feeMint,
     bins = [],
@@ -173,22 +182,36 @@ export async function quote(request, snapshot, user = actor) {
       requireOwner(records[bin.publicKey], pid)
       if (bin.account.lbPair !== pool) throw Error('Bin array mismatch.')
     }
-    const q = venue.swapQuote(quantity, sellA, bps, bs, false)
-    if (q.consumedInAmount !== quantity) throw Error('Partial fill is unsupported.')
+    const q = exactOut
+      ? venue.swapQuoteExactOut(quantity, sellA, bps, bs)
+      : venue.swapQuote(quantity, sellA, bps, bs, false)
+    if (exactOut) input = q.inAmount
+    if (!exactOut && q.consumedInAmount !== quantity) throw Error('Partial fill is unsupported.')
     out = q.outAmount
     fee = q.fee + q.protocolFee
-    feeMint = q.feeOnInput ? from : to
+    feeMint = (exactOut ? getFeeMode(venue.lbPair, sellA).feeOnInput : q.feeOnInput) ? from : to
     bins = q.binArraysPubkey
-    build = (minOutAmount) =>
-      venue.swap({
-        inToken: from,
-        outToken: to,
-        inAmount: quantity,
-        minOutAmount,
-        lbPair: pool,
-        user: signer,
-        binArraysPubkey: bins,
-      })
+    build = exactOut
+      ? (maxInAmount) =>
+          venue.swapExactOut({
+            inToken: from,
+            outToken: to,
+            outAmount: quantity,
+            maxInAmount,
+            lbPair: pool,
+            user: signer,
+            binArraysPubkey: bins,
+          })
+      : (minOutAmount) =>
+          venue.swap({
+            inToken: from,
+            outToken: to,
+            inAmount: quantity,
+            minOutAmount,
+            lbPair: pool,
+            user: signer,
+            binArraysPubkey: bins,
+          })
   } else {
     const venue = new CpAmm(rpc)
     const state = getPoolDecoder().decode(bytes(records[pool]))
@@ -200,10 +223,12 @@ export async function quote(request, snapshot, user = actor) {
       hasReferral: false,
       tokenADecimal: decimals[0],
       tokenBDecimal: decimals[1],
-      swapMode: SwapMode.ExactIn,
-      amountIn: quantity,
+      ...(exactOut
+        ? { swapMode: SwapMode.ExactOut, amountOut: quantity }
+        : { swapMode: SwapMode.ExactIn, amountIn: quantity }),
     })
     if (q.amountLeft !== 0n) throw Error('Partial fill is unsupported.')
+    if (exactOut) input = q.includedFeeInputAmount
     out = q.outputAmount
     feeMint = q.includedFeeInputAmount > q.excludedFeeInputAmount ? from : to
     fee = q.claimingFee + q.protocolFee + q.compoundingFee + q.referralFee
@@ -219,16 +244,19 @@ export async function quote(request, snapshot, user = actor) {
         tokenBMint: b,
         tokenAProgram: token,
         tokenBProgram: token,
-        amountIn: quantity,
-        minimumAmountOut,
-        swapMode: SwapMode.ExactIn,
+        ...(exactOut
+          ? { swapMode: SwapMode.ExactOut, amountOut: quantity, maximumAmountIn: minimumAmountOut }
+          : { swapMode: SwapMode.ExactIn, amountIn: quantity, minimumAmountOut }),
       })
   }
   if (!out) throw Error('Output rounds to zero. Increase the input.')
-  const minimum = certificate(out, BigInt(bps))[2]
+  if (exactOut && (out !== quantity || !input)) throw Error('Could not fill the requested output.')
+  const minimum = exactOut ? quantity : certificate(out, BigInt(bps))[2]
+  const maximum = exactOut ? input + certificate(input, BigInt(bps))[1] : input
+  if (maximum > 0xffffffffffffffffn) throw Error('Input exceeds u64.')
   // Only keep the SDK swap. The harness pre-funds both ATAs, including WSOL.
   // No account creation, wrapping, closure or payment instructions are forwarded.
-  const { instructions } = await build(minimum)
+  const { instructions } = await build(exactOut ? maximum : minimum)
   const matches = instructions.filter((ix) => ix.programAddress === pid)
   if (matches.length !== 1) throw Error('Expected exactly one swap.')
   const ix = matches[0]
@@ -239,6 +267,7 @@ export async function quote(request, snapshot, user = actor) {
   }
   const stateId = await digest(JSON.stringify(snapshot))
   return {
+    ...(exactOut ? { input: String(input), maximum: String(maximum) } : {}),
     venue: p.type,
     slot,
     from,
