@@ -1,0 +1,223 @@
+.tx-room .gcard {
+  margin-bottom: 18px;
+}
+.tx-room .gcard > .gline:first-child {
+  min-height: 36px;
+}
+.tx-room .tx-order,
+.tx-room .tx-route {
+  background: linear-gradient(165deg, #171819, #101113 75%);
+}
+.tx-room .tx-route {
+  border-top-color: #ff702e;
+}
+.tx-room fieldset > label {
+  margin: 15px 0;
+}
+.tx-room .gcard .tx-pair {
+  display: grid;
+  grid-template-columns: 1fr 36px 1fr;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  margin-block: 20px;
+  background: repeating-linear-gradient(0deg, #101112 0 2px, #0a0b0d 2px 4px);
+  padding: 16px 8px;
+  border: 1px solid #343436;
+}
+.tx-room .tx-pair strong {
+  font: 40px/0.95 var(--pixel);
+}
+.tx-room .tx-pair button {
+  padding: 5px;
+  min-height: 33px;
+}
+.tx-room .tx-mode {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 18px 0;
+}
+.tx-room .tx-mode [aria-pressed='true'] {
+  background: #332016;
+}
+.tx-hint,
+.tx-room .tx-option small,
+.tx-room .tx-option > span:last-child {
+  font-size: 12px;
+  color: #b7b8bb;
+}
+.tx-hint {
+  margin-top: 9px;
+}
+.tx-room .tx-full {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  gap: 12px;
+  margin-top: 18px;
+  min-height: 46px;
+}
+.tx-room .tx-wait,
+.tx-steps {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 17px 0;
+  border-bottom: 1px dashed #38393b;
+}
+.tx-wait span:first-child {
+  font: 29px/1 var(--pixel);
+}
+.tx-wait span:last-child {
+  color: #b7b8bb;
+  font-size: 13px;
+}
+.tx-room .tx-steps {
+  color: #ff965d;
+  font: 12px/1.4 var(--stamp);
+  border-bottom: none;
+  flex-wrap: wrap;
+  padding: 25px 0 5px;
+}
+.tx-room .tx-option {
+  justify-content: stretch;
+  width: 100%;
+  display: grid;
+  gap: 9px;
+  padding: 18px;
+  text-align: left;
+  margin-bottom: 12px;
+  background: #101113;
+}
+.tx-room .tx-option[aria-pressed='true'] {
+  background: #211813;
+  box-shadow: inset 3px 0 var(--o);
+}
+.tx-room .tx-option strong {
+  font: 32px/0.98 var(--pixel);
+  color: #fff;
+}
+.tx-room .tx-route .tx-option b {
+  font: 14px var(--stamp);
+}
+.tx-room .tx-list {
+  max-height: 240px;
+  overflow-y: auto;
+}
+.tx-room .tx-list label,
+.tx-agree {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  padding: 10px 0;
+  line-height: 1.6;
+}
+.tx-room .tx-list label {
+  font-size: 12px;
+}
+.tx-room input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  margin: 0;
+  accent-color: var(--o);
+}
+.tx-room fieldset .tx-upload {
+  margin: 0;
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  cursor: pointer;
+  border: 1px solid #393b3e;
+  padding: 10px 14px;
+  flex: none;
+  background: #1b1c1f;
+}
+.tx-room .tx-upload:focus-within {
+  outline: 1px solid var(--o);
+}
+.tx-upload input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.tx-room .tx-status {
+  font-size: 13px;
+  border: 1px solid #463329;
+  background: #1a1512;
+  padding: 15px 18px;
+  margin: 0 0 18px;
+  color: #ffd5bb;
+}
+.tx-status span {
+  color: var(--o);
+}
+.tx-room .tx-rows {
+  font-size: 13px;
+  margin: 14px 0 22px;
+}
+.tx-rows div {
+  display: grid;
+  grid-template-columns: minmax(110px, 25%) minmax(0, 1fr);
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px dashed #343436;
+}
+.tx-rows dt {
+  color: #b7b8bb;
+}
+.tx-rows dd {
+  margin: 0;
+}
+.tx-room details {
+  margin: 14px 0;
+}
+.tx-room details summary {
+  cursor: pointer;
+  color: #ffab79;
+  padding: 6px 0;
+  font-size: 13px;
+}
+.tx-room .tx-blink {
+  animation: txBlink 0.7s steps(2) infinite;
+}
+@keyframes txBlink {
+  50% {
+    opacity: 0.28;
+  }
+}
+@media (max-width: 630px) {
+  .tx-room .tx-rows {
+    font-size: 12px;
+  }
+  .tx-room .tx-pair strong {
+    font-size: 31px;
+  }
+  .tx-rows div {
+    grid-template-columns: 1fr;
+    gap: 5px;
+  }
+  .tx-room .tx-option {
+    padding: 12px;
+  }
+  .tx-room .tx-option strong {
+    font-size: 26px;
+  }
+  .tx-room .tx-steps {
+    font-size: 10px;
+  }
+  .tx-room .tx-status {
+    padding: 12px;
+    font-size: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tx-room .tx-blink {
+    animation: none;
+  }
+}

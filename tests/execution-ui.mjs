@@ -38,7 +38,7 @@ try {
     await page.waitForFunction(() => !document.querySelector('.xe fieldset')?.disabled)
     assert.equal(await status.innerText(), 'Quote, guard and receipt match.')
   }
-  await page.goto(origin)
+  await page.goto(origin + '#genesis/execution')
   await show('Meteora swap')
   for (const [i, r] of records.entries()) {
     if (i) await page.setViewportSize({ width: 375, height: 812 })

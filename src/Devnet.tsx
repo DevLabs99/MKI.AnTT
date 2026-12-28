@@ -43,7 +43,7 @@ function stored(key: string): Journal[] {
     return []
   }
 }
-export default function Devnet({ result }: { result: Build }) {
+export default function Devnet({ result }: { result: Pick<Build, 'name' | 'hash' | 'so' | 'manifest'> }) {
   const [account, setAccount] = useState<Connected>(),
     [pending, busy] = useState(false),
     [msg, say] = useState(''),

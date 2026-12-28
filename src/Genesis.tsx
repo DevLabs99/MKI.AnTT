@@ -1,6 +1,7 @@
 import { useState, useEffect, lazy, Suspense, useRef } from 'react'
 import {
   ArrowUpRight,
+  Fingerprint,
   ArrowRightLeft,
   Play,
   Download,
@@ -34,7 +35,9 @@ const Studio = lazy(() => import('./Studio'))
 const ChainRoom = lazy(() => import('./ChainRoom'))
 const Publish = lazy(() => import('./Publish'))
 const Execution = lazy(() => import('./Execution'))
+const Transactions = lazy(() => import('./Transactions.tsx'))
 const tabs = [
+  ['transactions', 'Transactions', Fingerprint],
   ['execution', 'Execution', ArrowRightLeft],
   ['settlement', 'Settlement', ShieldCheck],
   ['studio', 'Studio', SquareTerminal],
@@ -433,6 +436,17 @@ function Agents() {
           'npm ci\nnpm run lab:prepare\nbash scripts/verified-tools.sh .tools/verified\nexport LEAN_SYSROOT="$PWD/.tools/verified/lean" ANTT="$PWD/.tools/verified/antt"\nnpm run execution -- --pool 5rCf1DM8LjKTw4YqhnoLcngyZYeNnQqztScTogYHAS6 --amount 10000000 --side AtoB --tolerance 50 --out swap.json\nnpm run verified:serve'
         }
       </pre>
+      <h2>Check a devnet swap</h2>
+      <p>
+        Use the exported policy with the TypeScript client in src/transaction-sdk.ts or the read-only
+        transaction_simulate MCP tool. See docs/transactions.md and docs/agents.md in the kit. Only your
+        wallet can sign.
+      </p>
+      <pre>
+        {
+          'npm run test:transactions\nnpm run transactions:proofs\nnpm run transactions -- --discover\nnpm run transactions -- --mode out --amount 10000'
+        }
+      </pre>
       <h2>Automate a release</h2>
       <p>
         Agents can generate a policy, run proofs and simulations, or inspect a deployed program over MCP.
@@ -456,7 +470,7 @@ export default function Genesis({ route, contractAddress }: { route: string; con
   const [ca, showCA] = useState(false)
   const [path, query] = route.split('?'),
     params = new URLSearchParams(query)
-  const current = path.split('/')[1] || 'execution'
+  const current = path.split('/')[1] || 'transactions'
   const tab = tabs.find((t) => t[0] === current)?.[0] ?? 'settlement'
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -493,7 +507,7 @@ export default function Genesis({ route, contractAddress }: { route: string; con
             {contractAddress}
           </div>
         )}
-        {(tab === 'execution' || tab === 'settlement') && (
+        {(tab === 'transactions' || tab === 'execution' || tab === 'settlement') && (
           <div className="ghero">
             <img
               key={frame}
@@ -501,8 +515,19 @@ export default function Genesis({ route, contractAddress }: { route: string; con
               alt="Penguin at the Solana workbench"
             />
             <div>
-              <small>V1.3.0 &nbsp; / &nbsp; SOLANA WORKBENCH</small>
-              {tab === 'execution' ? (
+              <small>V1.4.0 &nbsp; / &nbsp; SOLANA WORKBENCH</small>
+              {tab === 'transactions' ? (
+                <>
+                  <h1 className="tx-title">
+                    Verified <span>Transactions</span>
+                  </h1>
+                  <p>
+                    Compare Meteora routes on devnet.
+                    <br />
+                    Set your limits and check what settles.
+                  </p>
+                </>
+              ) : tab === 'execution' ? (
                 <>
                   <h1 className="xe-title">
                     Verified <span>Execution</span>
@@ -540,7 +565,9 @@ export default function Genesis({ route, contractAddress }: { route: string; con
           ))}
         </nav>
         <Suspense fallback={<p>Opening workspace…</p>}>
-          {tab === 'execution' ? (
+          {tab === 'transactions' ? (
+            <Transactions key={route} signature={params.get('signature') || ''} />
+          ) : tab === 'execution' ? (
             <Execution />
           ) : tab === 'settlement' ? (
             <OrderPanel key={route} link={current === 'receipt' ? params : undefined} />
@@ -553,7 +580,7 @@ export default function Genesis({ route, contractAddress }: { route: string; con
           )}
         </Suspense>
         <footer className="gline">
-          <span>MKI.AnTT / 1.3.0</span>
+          <span>MKI.AnTT / 1.4.0</span>
           <a href="#compiler">Classic compiler ↗</a>
           <a href="#prover">Proof lab ↗</a>
           <a href="#archive">Archive ↗</a>

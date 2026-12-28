@@ -6,6 +6,7 @@ import { extname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 process.chdir(fileURLToPath(new URL('..', import.meta.url)))
 const types = {
+  '.so': 'application/octet-stream',
   '.svg': 'image/svg+xml',
   '.webp': 'image/webp',
   '.wasm': 'application/wasm',
