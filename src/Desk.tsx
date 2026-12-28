@@ -41,6 +41,15 @@ const tools = [
   'read_explore_entry',
   'explain_failure',
   'get_rattle_node_report',
+  'genesis_policy',
+  'genesis_verify',
+  'genesis_inspect',
+  'execution_quote',
+  'execution_rehearse',
+  'transaction_discover',
+  'transaction_quote',
+  'transaction_simulate',
+  'transaction_inspect',
 ]
 function Snippet({ code }: { code: string }) {
   const [state, set] = useState('Copy')
@@ -160,15 +169,17 @@ function Agents() {
                 <span>
                   {t === 'get_rattle_node_report'
                     ? 'Upstream report'
-                    : i >= 19
-                      ? 'Local utility'
-                      : i < 4
-                        ? 'Local index'
-                        : i < 7
-                          ? 'Local WebAssembly'
-                          : i < 12
-                            ? 'Recorded or native'
-                            : 'Read-only RPC'}
+                    : t.startsWith('transaction_')
+                      ? 'Devnet · read only'
+                      : i >= 19
+                        ? 'Local utility'
+                        : i < 4
+                          ? 'Local index'
+                          : i < 7
+                            ? 'Local WebAssembly'
+                            : i < 12
+                              ? 'Recorded or native'
+                              : 'Read-only RPC'}
                 </span>
               </div>
             ),

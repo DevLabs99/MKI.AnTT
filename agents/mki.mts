@@ -464,6 +464,82 @@ const swapSchema = {
   amount: unit,
   tolerance: unit,
 }
+const transactionSchema = { ...swapSchema, mode: { type: 'string', enum: ['in', 'out'] } }
+tool(
+  'transaction_discover',
+  'Find Meteora devnet pools in either orientation for a pair of mint addresses.',
+  { from: address, to: address },
+  ['from', 'to'],
+  async (a) => (await import('../src/transactions.ts')).discover(String(a.from), String(a.to)),
+)
+tool(
+  'transaction_quote',
+  'Read devnet exact-input or exact-output pricing in base units, without signing.',
+  transactionSchema,
+  Object.keys(transactionSchema),
+  async (a) => {
+    const { devnetQuote } = await import('../src/transactions.ts')
+    const { route } = await devnetQuote(a as import('../src/transactions.ts').Order14)
+    const { instruction, ...economics } = route
+    return economics
+  },
+)
+const previewSchema = {
+  ...transactionSchema,
+  program: address,
+  trader: address,
+  policy: {
+    type: 'object',
+    properties: {
+      pools: { type: 'array', items: address, minItems: 1, maxItems: 4 },
+      mints: { type: 'array', items: address, minItems: 2, maxItems: 32 },
+      perTrade: unit,
+      daily: unit,
+      maxSlippageBps: unit,
+      reserve: unit,
+    },
+    required: ['pools', 'mints', 'perTrade', 'daily', 'maxSlippageBps', 'reserve'],
+    additionalProperties: false,
+  },
+}
+tool(
+  'transaction_simulate',
+  'Check a reviewed devnet guard and the UTC budget. Simulate using public keys and the exported policy. Cannot sign or submit.',
+  previewSchema,
+  Object.keys(previewSchema),
+  async (a) => {
+    const { trader, program, policy, ...order } = a
+    const p = policy as import('../src/transactions.ts').Policy
+    const keys = previewSchema.policy.required
+    if (
+      !p ||
+      !Array.isArray(p.pools) ||
+      !Array.isArray(p.mints) ||
+      p.pools.length < 1 ||
+      p.pools.length > 4 ||
+      p.mints.length < 2 ||
+      p.mints.length > 32 ||
+      Object.keys(p).some((k) => !keys.includes(k)) ||
+      [...p.pools, ...p.mints].some((k) => typeof k !== 'string' || !new RegExp(address.pattern).test(k)) ||
+      [p.perTrade, p.daily, p.maxSlippageBps, p.reserve].some(
+        (n) => typeof n !== 'string' || !new RegExp(unit.pattern).test(n),
+      )
+    )
+      throw Error('Use the exported transaction policy.')
+    const { simulateSwap } = await import('../src/transaction-sdk.ts')
+    return simulateSwap(
+      { program: String(program), policy: p, order: order as import('../src/transactions.ts').Order14 },
+      String(trader),
+    )
+  },
+)
+tool(
+  'transaction_inspect',
+  'Check a signed devnet transaction, deployed guard, status and token deltas.',
+  { signature: { type: 'string', pattern: '^[1-9A-HJ-NP-Za-km-z]{64,88}$' } },
+  ['signature'],
+  async (a) => (await import('../src/transaction-sdk.ts')).inspectSwap(String(a.signature)),
+)
 tool(
   'execution_quote',
   'Read a confirmed Meteora exact-input quote. Raw input units and integer bps. No wallet.',
@@ -555,7 +631,7 @@ async function dispatch(q: Rpc) {
         ? asked
         : '2025-06-18',
       capabilities: { tools: {} },
-      serverInfo: { name: 'mki-antt', version: '1.3.0' },
+      serverInfo: { name: 'mki-antt', version: '1.4.0' },
     })
   }
   if (q.method === 'ping') return reply({})
