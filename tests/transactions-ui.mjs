@@ -1,4 +1,5 @@
 import { chromium } from 'playwright'
+import network from '../src/transaction-network.json' with { type: 'json' }
 import { preview } from 'vite'
 import { mkdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
@@ -47,6 +48,8 @@ try {
   await page.getByRole('heading', { name: 'Verified Transactions' }).waitFor()
   await button('Compare live quotes').waitFor()
   assert(await button('Simulate & review').isDisabled())
+  assert(network.program)
+  assert.equal(await page.getByLabel('Devnet guard program').inputValue(), network.program)
   await fit()
   await page.getByLabel('Amount · raw units').fill('0')
   assert(await button('Compare live quotes').isDisabled())
@@ -96,6 +99,22 @@ try {
     assert((await page.locator('.tx-list input').count()) >= 2)
     await fit()
   } else assert.equal(calls.length, 0)
+  if (process.env.MKI_PUBLIC_RECEIPTS) {
+    const receiptUrl = new URL(url)
+    receiptUrl.hash = 'genesis/transactions?signature=' + network.swaps[0]
+    await page.goto(String(receiptUrl))
+    const explorer = page.locator('#tx-explorer')
+    await explorer.getByRole('heading', { name: /finalized · Settled/ }).waitFor({ timeout: 65000 })
+    assert.equal(await page.getByLabel('Devnet signature').inputValue(), network.swaps[0])
+    assert((await explorer.innerText()).includes(network.program))
+    await fit()
+    if (process.env.MKI_RECEIPT_PATH) {
+      await page.getByLabel('Import transaction receipt').setInputFiles(process.env.MKI_RECEIPT_PATH)
+      await explorer.getByText('Signed message and SDK quote reproduced.').waitFor({ timeout: 65000 })
+      await explorer.getByRole('heading', { name: /finalized · Settled/ }).waitFor()
+      await fit()
+    }
+  }
   assert(!calls.includes('sendTransaction'))
   assert.deepEqual(errors, [])
   console.log('Desktop and mobile transaction checks passed.')

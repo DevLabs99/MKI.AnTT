@@ -9,7 +9,7 @@ trap 'rm -f "$file"; rm -rf "$stage"' EXIT
 zip -qX "$file" NOTICE.md .gitignore package.json package-lock.json \
   proofs/transactions/Guard.{lean,antt} native/transaction-guard/{Cargo.toml,Cargo.lock,build.rs,src/lib.rs} \
   src/{transaction-sdk.ts,transaction-explorer.ts,transactions.ts,transaction-build.json,transaction-network.json} \
-  tests/{transactions.mjs,transactions-native.mjs,fixtures/devnet-swap.json} public/builds/transaction-guard.so \
+  tests/{transactions.mjs,transactions-native.mjs,transactions-deployed.mjs,fixtures/devnet-swap.json} public/builds/transaction-guard.so \
   scripts/{transactions.mjs,transaction-build.mjs} \
   lab/execution.mjs scripts/execution.mjs tests/{execution,execution-native}.mjs src/{execution.ts,execution-records.json,market.mjs} \
   lab/{genesis,job,server,network,directory,ecosystem}.mjs scripts/{genesis,genesis-compile,compile-native,monitor}.mjs \

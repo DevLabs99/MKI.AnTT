@@ -73,6 +73,7 @@
     "transactions:proofs": "node scripts/transaction-build.mjs --check",
     "test:transactions": "node --test tests/transactions.mjs",
     "test:transactions-native": "node tests/transactions-native.mjs",
+    "test:transactions-deployed": "node tests/transactions-deployed.mjs",
     "test:transactions-ui": "node tests/transactions-ui.mjs"
   },
   "dependencies": {

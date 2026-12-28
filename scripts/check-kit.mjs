@@ -7,6 +7,8 @@ for (const required of [
   'src/transactions.ts',
   'src/transaction-explorer.ts',
   'src/transaction-build.json',
+  'src/transaction-network.json',
+  'tests/transactions-deployed.mjs',
   'scripts/transaction-build.mjs',
   'scripts/transactions.mjs',
   'proofs/transactions/Guard.lean',
