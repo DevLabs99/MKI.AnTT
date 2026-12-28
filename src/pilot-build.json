@@ -1,0 +1,16 @@
+{
+  "version": "1.5.0",
+  "cluster": "devnet",
+  "operators": [
+    "9ceZe9cj67GRx5PChwpUpR42UwKzJ24hycJ1TsZPpv3j",
+    "DE2z5JkBfaFRDicLfa7SbBsHauXDpXUn2BbtrNwUdFq4",
+    "8aoV6mXe5dU5SgcXw4i7BLmyUs6K5kEXBdoJzduxT4Pr"
+  ],
+  "models": "7a918800687cf5789b5fee7e371248fd070ccabcdba8a49261385e024237dbf0",
+  "binary": "40c15c69da9017496a1a3382452d1f790cbb4d80dd34ce7bc4f0565859690af6",
+  "bytes": 32488,
+  "tools": "anza-xyz/platform-tools v1.59",
+  "target": "sbpfv3-solana-solana",
+  "lean": "4.36.0",
+  "antt": "3237c14"
+}

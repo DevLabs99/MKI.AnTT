@@ -1,0 +1,16 @@
+pub twoFills : (spent first second cap1 cap2 dayLimit : ℕ) →
+  first ≤ cap1 → second ≤ cap2 → spent + first + cap2 ≤ dayLimit →
+  spent + first + second ≤ dayLimit
+twoFills spent first second cap1 cap2 dayLimit a b budget = omega (a, b, budget)
+
+pub delayBound : (requested effective now : ℕ) →
+  requested + 86400 ≡ effective → effective ≤ now → requested + 86400 ≤ now
+delayBound requested effective now waiting ready = omega (waiting, ready)
+
+pub reducedTrade : (paid cap reduced original : ℕ) →
+  paid ≤ cap → cap ≤ reduced → reduced ≤ original → paid ≤ original
+reducedTrade paid cap reduced original fill policy tight = omega (fill, policy, tight)
+
+pub feeCeiling : (microLamports : ℕ) → microLamports ≤ 40000000000 →
+  (microLamports + 999999) / 1000000 ≤ 40000
+feeCeiling microLamports budget = omega (budget)
