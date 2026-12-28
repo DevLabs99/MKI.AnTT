@@ -1,0 +1,276 @@
+.genesis .ghero h1.pilot-title {
+  font-size: clamp(68px, 8vw, 112px);
+}
+.pilot {
+  font:
+    14px/1.5 'IBM Plex Mono',
+    monospace;
+  animation: gshow 0.2s steps(5);
+}
+.pilot-row,
+.pilot-strip,
+.pilot-pair,
+.pilot-lookup,
+.pilot-net,
+.pilot-spec > div,
+.pilot-price,
+.pilot-strip span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.pilot-row,
+.pilot-strip,
+.pilot-spec > div,
+.pilot-price {
+  justify-content: space-between;
+}
+.pilot-strip {
+  margin: 0 0 18px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+.pilot-strip span {
+  font-size: 13px;
+  color: #ffc295;
+}
+.pilot-net {
+  gap: 0;
+}
+.pilot-net button {
+  min-width: 113px;
+}
+.pilot-split {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: 1.08fr 1fr;
+}
+.pilot-split .gcard {
+  background: linear-gradient(140deg, #171819, #101113);
+}
+.pilot .ginputs,
+.pilot-pair {
+  margin: 14px 0;
+}
+.pilot button,
+.pilot-record span,
+.pilot-row a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: center;
+}
+.pilot-pair button {
+  flex: 1;
+}
+.pilot .pilot-pair label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pilot .pilot-pair input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--o);
+}
+.pilot-spec,
+.pilot-price {
+  border-block: 1px dashed #434445;
+  padding: 9px 0;
+  margin: 18px 0;
+}
+.pilot-spec > div {
+  padding: 8px 0;
+  color: #b6babe;
+  font-size: 13px;
+}
+.pilot-spec strong {
+  color: #f7f4ed;
+}
+.pilot-price > div:last-child {
+  text-align: right;
+}
+.pilot-price small,
+.pilot-metrics small {
+  font: 12px var(--stamp);
+  color: #aaaeb3;
+}
+.pilot-price strong,
+.pilot-metrics strong {
+  display: block;
+  font: normal 35px/1 var(--pixel);
+  margin-top: 4px;
+}
+.pilot-price em {
+  font-style: normal;
+  color: var(--o);
+}
+.pilot .pilot-wide,
+.pilot fieldset .gcta,
+.pilot progress {
+  width: 100%;
+  accent-color: var(--o);
+}
+.pilot .pilot-result,
+.pilot-note {
+  border-left: 3px solid var(--mint);
+  background: #162321;
+  padding: 13px 15px;
+  margin-bottom: 16px;
+  line-height: 1.7;
+  font-size: 13px;
+  color: #c8f1dc;
+}
+.pilot .pilot-result {
+  margin-top: 16px;
+}
+.pilot-note.error {
+  border-color: var(--o);
+  color: #ffd2bb;
+  background: #271a16;
+}
+.pilot-metrics {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  background: #303236;
+  gap: 1px;
+  border: 1px solid #303236;
+  margin: 15px 0;
+}
+.pilot-metrics div {
+  background: #0c0d0e;
+  padding: 14px;
+}
+.pilot-metrics div:first-child strong {
+  color: var(--mint);
+}
+.pilot button.pilot-record {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 0.8fr 1.25fr 1fr 1fr 1fr;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  padding: 13px 0;
+  font-size: 13px;
+  text-align: left;
+}
+.pilot-record span {
+  justify-content: start;
+}
+.pilot-record span:last-child {
+  justify-content: end;
+}
+.pilot-lookup input {
+  flex: 1 1 195px;
+}
+.pilot .pilot-file {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 12px;
+  color: #b7b8bb;
+  margin-top: 15px;
+}
+.pilot .pilot-file input {
+  max-width: 255px;
+  padding: 5px;
+  font-size: 11px;
+}
+.pilot pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.pilot details {
+  margin-top: 18px;
+  font-size: 13px;
+}
+.pilot summary {
+  cursor: pointer;
+  color: var(--o);
+}
+@media (max-width: 1000px) {
+  .pilot-split {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .pilot button.pilot-record {
+    grid-template-columns: 1fr 1.5fr 1fr;
+  }
+  .pilot-record span:last-child {
+    grid-area: 1/3;
+  }
+  .pilot-metrics {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+@media (max-width: 630px) {
+  .genesis .ghero h1.pilot-title {
+    font-size: clamp(45px, 12vw, 70px);
+  }
+  .genesis .pilot .gcard {
+    padding: 16px;
+  }
+  .pilot .pilot-strip {
+    gap: 14px;
+  }
+  .pilot-strip span {
+    font-size: 11px;
+  }
+  .pilot-net,
+  .pilot-net button {
+    flex: 1;
+  }
+  .pilot .pilot-row h2 {
+    font-size: 31px;
+  }
+  .pilot-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pilot-metrics > div:last-child {
+    grid-column: span 2;
+  }
+  .pilot-price {
+    flex-direction: column;
+    align-items: start;
+    gap: 6px;
+  }
+  .pilot-price > div:last-child {
+    text-align: left;
+  }
+  .pilot .pilot-pair button,
+  .pilot button.pilot-record {
+    font-size: 12px;
+  }
+  .pilot button.pilot-record {
+    grid-template-columns: 1fr 1fr;
+  }
+  .pilot-record span:last-child {
+    grid-area: auto;
+    justify-content: start;
+  }
+  .pilot-lookup button {
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pilot {
+    animation: none;
+  }
+}
+@media (min-width: 1151px) {
+  .genesis nav a {
+    font-size: 13px;
+    white-space: nowrap;
+    gap: 5px;
+    padding-inline: 3px;
+  }
+}
+@media (max-width: 630px) {
+  .pilot fieldset .ginputs {
+    align-items: end;
+  }
+}

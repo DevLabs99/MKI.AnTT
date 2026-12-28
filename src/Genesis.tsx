@@ -1,5 +1,6 @@
 import { useState, useEffect, lazy, Suspense, useRef } from 'react'
 import {
+  Gauge,
   ArrowUpRight,
   Fingerprint,
   ArrowRightLeft,
@@ -36,7 +37,9 @@ const ChainRoom = lazy(() => import('./ChainRoom'))
 const Publish = lazy(() => import('./Publish'))
 const Execution = lazy(() => import('./Execution'))
 const Transactions = lazy(() => import('./Transactions.tsx'))
+const Pilot = lazy(() => import('./Pilot.tsx'))
 const tabs = [
+  ['pilot', 'Pilot', Gauge],
   ['transactions', 'Transactions', Fingerprint],
   ['execution', 'Execution', ArrowRightLeft],
   ['settlement', 'Settlement', ShieldCheck],
@@ -470,7 +473,7 @@ export default function Genesis({ route, contractAddress }: { route: string; con
   const [ca, showCA] = useState(false)
   const [path, query] = route.split('?'),
     params = new URLSearchParams(query)
-  const current = path.split('/')[1] || 'transactions'
+  const current = path.split('/')[1] || 'pilot'
   const tab = tabs.find((t) => t[0] === current)?.[0] ?? 'settlement'
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -507,7 +510,7 @@ export default function Genesis({ route, contractAddress }: { route: string; con
             {contractAddress}
           </div>
         )}
-        {(tab === 'transactions' || tab === 'execution' || tab === 'settlement') && (
+        {(tab === 'pilot' || tab === 'transactions' || tab === 'execution' || tab === 'settlement') && (
           <div className="ghero">
             <img
               key={frame}
@@ -515,8 +518,19 @@ export default function Genesis({ route, contractAddress }: { route: string; con
               alt="Penguin at the Solana workbench"
             />
             <div>
-              <small>V1.4.0 &nbsp; / &nbsp; SOLANA WORKBENCH</small>
-              {tab === 'transactions' ? (
+              <small>V1.5.0 &nbsp; / &nbsp; SOLANA WORKBENCH</small>
+              {tab === 'pilot' ? (
+                <>
+                  <h1 className="pilot-title">
+                    Mainnet <span>Pilot</span>
+                  </h1>
+                  <p>
+                    Price a SOL / USDC swap on mainnet.
+                    <br />
+                    Test your limits and settle on devnet.
+                  </p>
+                </>
+              ) : tab === 'transactions' ? (
                 <>
                   <h1 className="tx-title">
                     Verified <span>Transactions</span>
@@ -565,7 +579,9 @@ export default function Genesis({ route, contractAddress }: { route: string; con
           ))}
         </nav>
         <Suspense fallback={<p>Opening workspace…</p>}>
-          {tab === 'transactions' ? (
+          {tab === 'pilot' ? (
+            <Pilot key={route} signature={params.get('signature') ?? ''} />
+          ) : tab === 'transactions' ? (
             <Transactions key={route} signature={params.get('signature') || ''} />
           ) : tab === 'execution' ? (
             <Execution />
@@ -580,7 +596,7 @@ export default function Genesis({ route, contractAddress }: { route: string; con
           )}
         </Suspense>
         <footer className="gline">
-          <span>MKI.AnTT / 1.4.0</span>
+          <span>MKI.AnTT / 1.5.0</span>
           <a href="#compiler">Classic compiler ↗</a>
           <a href="#prover">Proof lab ↗</a>
           <a href="#archive">Archive ↗</a>

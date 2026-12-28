@@ -44,7 +44,7 @@ try {
     })
     console.log(await status.innerText())
   }
-  await page.goto(url)
+  await page.goto(url + '#genesis/transactions')
   await page.getByRole('heading', { name: 'Verified Transactions' }).waitFor()
   await button('Compare live quotes').waitFor()
   assert(await button('Simulate & review').isDisabled())

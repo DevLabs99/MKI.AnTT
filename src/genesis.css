@@ -137,7 +137,7 @@
 }
 .genesis nav {
   display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-columns: .72fr 1.22fr 1fr 1.06fr .82fr .93fr 1.24fr .85fr .87fr;
   border-bottom: 1px solid var(--border);
   margin-bottom: 22px;
 }
@@ -559,7 +559,7 @@
 }
 @media (max-width: 1150px) {
   .genesis nav {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 @media (max-width: 630px) {
