@@ -33,6 +33,7 @@ jobs:
           npm run test:genesis
           npm run test:execution
           npm run test:transactions
+          npm run test:pilot
           node --test tests/browser-quote.mjs
           cargo test --locked --manifest-path native/guard-sdk/Cargo.toml
           node scripts/release.mjs --all --reference
@@ -41,6 +42,8 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         run: |
           npm run test:transactions-native
+          npm run test:pilot-native
+          npm run test:pilot-deployed
           node tests/transactions-flow.mjs
       - name: Prepare pinned native checkers
         run: bash scripts/verified-tools.sh "$RUNNER_TEMP/checkers"
@@ -52,6 +55,7 @@ jobs:
           npm run test:genesis-native
           npm run test:execution-native
           npm run transactions:proofs
+          npm run pilot:proofs
           npm run test:payout-native
           npm run research:guards
           npx --no-install playwright install --with-deps chromium
@@ -60,6 +64,11 @@ jobs:
           VERIFIED_LOCAL=1 npm run test:genesis-ui
           npm run test:execution-ui
           npm run test:transactions-ui
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            npm run test:pilot-ui
+            npm run test:pilot-api
+            npm run test:pilot-wallet
+          fi
           npm run portable
           ROOT="file://$PWD/.build/MKI-AnTT.html" npm run test:transactions-ui
           mkdir evidence
