@@ -18,6 +18,8 @@ if (process.argv.includes('--check')) {
   const meta = JSON.parse(readFileSync('src/transaction-build.json'))
   const elf = readFileSync('public/builds/transaction-guard.so')
   if (
+    meta.target !== 'sbpfv3-solana-solana' ||
+    elf.readUInt32LE(48) !== 3 ||
     elf.length !== meta.bytes ||
     !elf.includes(Buffer.from(models, 'hex')) ||
     meta.models !== models ||
@@ -51,7 +53,7 @@ const compile = () => {
       '--manifest-path',
       crate + '/Cargo.toml',
       '--target',
-      'sbpf-solana-solana',
+      'sbpfv3-solana-solana',
       '--release',
       '--locked',
     ],
@@ -60,17 +62,21 @@ const compile = () => {
   const dest = crate + '/target/guard.so'
   execFileSync(root + '/llvm/bin/llvm-objcopy', [
     '--strip-all',
-    crate + '/target/sbpf-solana-solana/release/mki_transaction_guard.so',
+    crate + '/target/sbpfv3-solana-solana/release/mki_transaction_guard.so',
     dest,
   ])
   return readFileSync(dest)
 }
 const elf = compile()
+// SBPF v3 identifies itself in ELF64 e_flags. Reject accidental legacy builds.
+if (elf.readUInt32LE(48) !== 3 || !elf.includes(Buffer.from(models, 'hex')))
+  throw Error('Expected an SBPF v3 image containing the checked models.')
 const info = {
   models,
   binary: await digest(elf),
   bytes: elf.length,
   tools: 'anza-xyz/platform-tools v1.59',
+  target: 'sbpfv3-solana-solana',
   lean: '4.36.0',
   antt: '3237c14',
 }

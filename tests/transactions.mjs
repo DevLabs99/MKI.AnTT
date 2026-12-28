@@ -41,6 +41,8 @@ test('release metadata binds the two model sources and the deployed image', asyn
   assert.equal(await digest(JSON.stringify(sources)), build.models)
   assert.equal(await digest(so), build.binary)
   assert.equal(so.length, build.bytes)
+  assert.equal(build.target, 'sbpfv3-solana-solana')
+  assert.equal(so.readUInt32LE(48), 3)
   assert(so.includes(Buffer.from(build.models, 'hex')))
 })
 test('witness and rounding agree with direct integer arithmetic for all 10,000 supported tolerances', () => {
