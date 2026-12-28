@@ -25,3 +25,4 @@ jobs:
           ROOT=https://mki-antt.network/ npm run test:verified-ui
           ROOT=https://mki-antt.network/ npm run test:genesis-ui
           MKI_PUBLIC_QUOTES=1 ROOT=https://mki-antt.network/ npm run test:execution-ui
+          ROOT=https://mki-antt.network/ npm run test:transactions-ui

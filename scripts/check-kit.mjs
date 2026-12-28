@@ -3,6 +3,19 @@ import { readFileSync } from 'node:fs'
 import { deepStrictEqual, ok } from 'node:assert'
 const kit = unzipSync(readFileSync('public/mki-tools.zip'))
 for (const required of [
+  'src/transaction-sdk.ts',
+  'src/transactions.ts',
+  'src/transaction-explorer.ts',
+  'src/transaction-build.json',
+  'scripts/transaction-build.mjs',
+  'scripts/transactions.mjs',
+  'proofs/transactions/Guard.lean',
+  'proofs/transactions/Guard.antt',
+  'native/transaction-guard/src/lib.rs',
+  'public/builds/transaction-guard.so',
+  'docs/transactions.md',
+  'tests/transactions-native.mjs',
+  'tests/transactions.mjs',
   'src/execution.ts',
   'src/market.mjs',
   'src/execution-records.json',
