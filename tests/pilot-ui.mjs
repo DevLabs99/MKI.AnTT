@@ -71,6 +71,24 @@ try {
   assert((await q.innerText()).includes('DAMM v2'))
   await page.locator('.pilot-record').first().waitFor()
   await fit()
+  for (const width of [320, 375]) {
+    await page.setViewportSize({ width, height: 812 })
+    await page.evaluate(() => document.fonts.ready)
+    const amount = page
+      .locator('.pilot-metrics > div')
+      .filter({ hasText: /SOL in/i })
+      .locator('strong')
+    assert.match(await amount.innerText(), /^\d+(\.\d+)?$/)
+    assert(
+      await amount.evaluate(
+        (el) =>
+          el.scrollWidth <= el.clientWidth + 1 &&
+          el.getBoundingClientRect().height <= parseFloat(getComputedStyle(el).lineHeight) + 1,
+      ),
+      'SOL volume must fit on one line at ' + width + 'px',
+    )
+    await fit()
+  }
   await page.getByLabel('Pilot signature').fill(network.devnet.swaps[0])
   await button('Check receipt').click()
   await page.getByText(/Settlement verified/).waitFor()
