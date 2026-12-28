@@ -85,6 +85,9 @@ const request =
       ['transaction_quote', { pool: 'bad', side: 'AtoB', amount: '1', tolerance: '50', mode: 'in' }],
       ['transaction_discover', { from: 'bad', to: 'bad' }],
       ['transaction_inspect', { signature: 'bad' }],
+      ['pilot_quote', { cluster: 'testnet' }],
+      ['pilot_preview', { secret: 'forbidden' }],
+      ['pilot_receipt', { signature: 'bad' }],
     ].map(([name, args]) => ['tools/call', { name, arguments: args }]),
   ]
     .map(([method, params], id) => JSON.stringify({ jsonrpc: '2.0', id, method, params }))
@@ -99,7 +102,7 @@ const results = child.stdout
   .trim()
   .split('\n')
   .map((l) => JSON.parse(l).result)
-assert.equal(results[1].tools.length, 32)
+assert.equal(results[1].tools.length, 35)
 assert.equal(
   JSON.parse(results[2].content[0].text).sha256,
   outcomes.find((o) => o.file === 'hello.rt').sha256,
@@ -108,7 +111,7 @@ for (let i = 3; i <= 5; i++) assert(JSON.parse(results[i].content[0].text).ok)
 assert(JSON.parse(results[6].content[0].text).identical)
 assert(results[7].isError && results[8].isError)
 assert(JSON.parse(results[9].content[0].text).typescript.includes('TransactionInstruction'))
-assert.equal(JSON.parse(results[10].content[0].text).tools.length, 32)
+assert.equal(JSON.parse(results[10].content[0].text).tools.length, 35)
 assert.equal(JSON.parse(results[11].content[0].text).key, 'Fee')
 assert(JSON.parse(results[12].content[0].text).diagnostic)
 assert(JSON.parse(results[13].content[0].text).sha256)
@@ -118,9 +121,12 @@ assert(results[16].isError)
 for (const name of ['execution_quote', 'execution_rehearse'])
   assert(results[1].tools.some((t) => t.name === name))
 assert(results[17].isError && results[18].isError)
-assert.equal(results[0].serverInfo.version, '1.4.0')
+assert.equal(results[0].serverInfo.version, '1.5.0')
 for (const name of [
   'transaction_simulate',
+  'pilot_quote',
+  'pilot_preview',
+  'pilot_receipt',
   'transaction_quote',
   'transaction_discover',
   'transaction_inspect',
@@ -130,7 +136,7 @@ for (const name of [
       (t) => t.name === name && t.annotations.readOnlyHint && !t.annotations.destructiveHint,
     ),
   )
-for (let i = 19; i < 23; i++) assert(results[i].isError)
+for (let i = 19; i < 26; i++) assert(results[i].isError)
 console.log(
   outcomes.length,
   'deterministic Rattle programs,',
