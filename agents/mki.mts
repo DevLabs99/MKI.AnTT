@@ -502,6 +502,42 @@ const previewSchema = {
     additionalProperties: false,
   },
 }
+const pilotSchema = {
+  cluster: { type: 'string', enum: ['mainnet', 'devnet'] },
+  pool: address,
+  amount: unit,
+  tolerance: unit,
+  mode: { type: 'string', enum: ['in', 'out'] },
+}
+tool(
+  'pilot_quote',
+  'Read a pinned SOL/USDC pilot quote. Mainnet is read-only.',
+  pilotSchema,
+  Object.keys(pilotSchema),
+  async (a) => {
+    const { pilotQuote } = await import('../src/pilot-sdk.ts')
+    const { instruction, ...route } = (await pilotQuote(a as import('../src/pilot-sdk.ts').Order)).route
+    return route
+  },
+)
+tool(
+  'pilot_preview',
+  'Simulate only. Read an existing devnet wallet policy and check the exact debit before human review.',
+  { ...pilotSchema, trader: address },
+  [...Object.keys(pilotSchema), 'trader'],
+  async (a) => {
+    const { trader, ...order } = a
+    const { previewPilot } = await import('../src/pilot-sdk.ts')
+    return previewPilot(order as import('../src/pilot-sdk.ts').Order, String(trader))
+  },
+)
+tool(
+  'pilot_receipt',
+  'Verify a confirmed pilot receipt, signature and token balance deltas.',
+  { signature: { type: 'string', pattern: '^[1-9A-HJ-NP-Za-km-z]{64,88}$' } },
+  ['signature'],
+  async (a) => (await import('../src/pilot-records.ts')).inspectPilot(String(a.signature)),
+)
 tool(
   'transaction_simulate',
   'Check a reviewed devnet guard and the UTC budget. Simulate using public keys and the exported policy. Cannot sign or submit.',
@@ -631,7 +667,7 @@ async function dispatch(q: Rpc) {
         ? asked
         : '2025-06-18',
       capabilities: { tools: {} },
-      serverInfo: { name: 'mki-antt', version: '1.4.0' },
+      serverInfo: { name: 'mki-antt', version: '1.5.0' },
     })
   }
   if (q.method === 'ping') return reply({})

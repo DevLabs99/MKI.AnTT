@@ -75,13 +75,14 @@ export async function capture(
     disableRetryOnRateLimit: true,
     fetch: (u, o) => fetch(u, { ...o, signal: AbortSignal.timeout(45000) }),
   }),
+  compact = false,
 ) {
-  return readMarket(request, withBinary, rpc, '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d')
+  return readMarket(request, withBinary, rpc, '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d', compact)
 }
 export function captureDevnet(request, rpc, withBinary = false) {
   return readMarket(request, withBinary, rpc, genesis)
 }
-async function readMarket(request, withBinary, rpc, expected) {
+async function readMarket(request, withBinary, rpc, expected, compact = false) {
   const { pool, side } = parseRequest(request)
   if ((await rpc.getGenesisHash()) !== expected)
     throw Error(expected === genesis ? 'Expected devnet account data.' : 'Expected mainnet account data.')
@@ -92,7 +93,14 @@ async function readMarket(request, withBinary, rpc, expected) {
   const keys = [pool, clockId, ...p.mints.map(String), ...p.vaults.map(String)]
   if (pid === programs[0]) {
     const bins = await arrays(pool, bytes(first.records[pool]), first.records[bitmap], side === 'AtoB')
-    keys.push(bitmap, bins.oracle, ...bins.keys, ...bins.rewards)
+    // The public fallback permits ten accounts. Keep a single confirmed bank
+    // and reject orders requiring additional arrays instead of combining slots.
+    keys.push(
+      bitmap,
+      bins.oracle,
+      ...(compact && !withBinary ? bins.keys.slice(0, 1) : bins.keys),
+      ...bins.rewards,
+    )
   }
   const pd = String(programData(new PublicKey(pid)))
   if (withBinary) keys.push(pid, pd)
@@ -126,7 +134,7 @@ async function readMarket(request, withBinary, rpc, expected) {
     delete records[pid]
     delete records[pd]
   }
-  const snapshot = { slot, records, deployment }
+  const snapshot = { slot, records, deployment, ...(compact && !withBinary ? { binLimit: 1 } : {}) }
   return { snapshot, elf }
 }
 function frozen(records) {
@@ -177,7 +185,7 @@ export async function quote(request, snapshot, user = actor, exactOut = false) {
     build
   if (p.type === 'DLMM') {
     const venue = await DLMM.create(rpc, pool, { skipSolWrappingOperation: true })
-    const bs = await venue.getBinArrayForSwap(sellA, 5)
+    const bs = await venue.getBinArrayForSwap(sellA, snapshot.binLimit === 1 ? 1 : 5)
     for (const bin of bs) {
       requireOwner(records[bin.publicKey], pid)
       if (bin.account.lbPair !== pool) throw Error('Bin array mismatch.')

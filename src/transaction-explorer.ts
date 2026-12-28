@@ -17,27 +17,34 @@ import {
 } from './transactions.ts'
 import type { Evidence } from './transaction-sdk.ts'
 
-export async function decodeSigned(signature: string, rec: TransactionResponse, snapshot?: Snapshot) {
+import { composePilot, build as pilotBuild } from './pilot-policy.ts'
+export async function decodeSigned(
+  signature: string,
+  rec: TransactionResponse,
+  snapshot?: Snapshot,
+  pilot = false,
+) {
+  const models = pilot ? pilotBuild.models : build.models
   const { message, signatures } = rec.transaction
   const tx = Transaction.populate(message, signatures)
   if (signatures[0] !== signature || signatures.length !== 1 || !tx.verifySignatures() || !tx.feePayer)
     throw Error('Could not verify the signed message.')
   const n = tx.instructions.length
-  if (n < 3 || n > 7) throw Error('Expected a guarded Meteora swap.')
+  if (n < (pilot ? 5 : 3) || n > (pilot ? 9 : 7)) throw Error('Expected a guarded Meteora swap.')
   const [pre, swap, post] = tx.instructions.slice(-3),
     t = pre.data
   if (
-    t.length !== 168 ||
-    t[0] !== 14 ||
+    t.length !== (pilot ? 184 : 168) ||
+    t[0] !== (pilot ? 16 : 14) ||
     t[1] > 1 ||
     t[2] > 1 ||
     t[3] > 3 ||
-    pre.keys.length !== 10 ||
+    pre.keys.length !== (pilot ? 11 : 10) ||
     post.data.length !== 1 ||
-    post.data[0] !== 15 ||
-    t.subarray(104, 136).toString('hex') !== build.models
+    post.data[0] !== (pilot ? 17 : 15) ||
+    t.subarray(104, 136).toString('hex') !== models
   )
-    throw Error('No matching v1.4 model commitment.')
+    throw Error(pilot ? 'No matching pilot certificate.' : 'No matching v1.4 model commitment.')
   const at = (i: number) => String(pre.keys[i].pubkey)
   const program = String(pre.programId),
     trader = at(0),
@@ -52,7 +59,7 @@ export async function decodeSigned(signature: string, rec: TransactionResponse, 
     side: String(swap.keys[6]?.pubkey) === from ? 'AtoB' : 'BtoA',
     tolerance: String(t.readUInt16LE(4)),
   }
-  const stateId = t.subarray(136).toString('hex')
+  const stateId = t.subarray(136, 168).toString('hex')
   const policy = {
     pools: [pool],
     mints: [from, to],
@@ -100,7 +107,19 @@ export async function decodeSigned(signature: string, rec: TransactionResponse, 
   if (snapshot && (await digest(JSON.stringify(snapshot))) !== stateId)
     throw Error('Receipt snapshot differs from the signed state hash.')
   const selected = snapshot ? await price(request, snapshot, trader) : quote
-  const rebuilt = compose(program, trader, selected, policy, state).tx
+  const rebuilt = pilot
+    ? composePilot(
+        program,
+        trader,
+        selected,
+        policy,
+        state,
+        String(word(168)),
+        String(word(176)),
+        tx.instructions[0].data.readUInt32LE(1),
+        Number(tx.instructions[1].data.readBigUInt64LE(1)),
+      ).tx
+    : compose(program, trader, selected, policy, state).tx
   rebuilt.recentBlockhash = message.recentBlockhash
   if (!rebuilt.serializeMessage().equals(message.serialize()))
     throw Error('Reconstructed transaction differs from the signature.')
@@ -166,7 +185,7 @@ export async function decodeSigned(signature: string, rec: TransactionResponse, 
     trader,
     quote,
     policy,
-    modelHash: build.models,
+    modelHash: models,
     messageHash: await digest(message.serialize()),
     reproduced: !!snapshot,
   }

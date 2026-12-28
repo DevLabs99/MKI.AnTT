@@ -1,0 +1,27 @@
+{
+  "version": "1.5.0",
+  "devnet": {
+    "program": "GVATZUPPGjB1gbJZ8fqxVLMMAbihGM1iekRHZ2cJovVb",
+    "authority": "4fDNLdxtGcUJCvDjsJDqiBhf1WjcwuxjK4C8kfTp71Uh",
+    "deployedSlot": 538077599,
+    "deployment": "5TCdL9nvFuYvQY8So5nVrUbEJErWUpNU8AVFadbP5NtYnyCmsQKHaRn1oVEgnLgBrNDnDJ52wFhmcEYi9qGCTMTm",
+    "swaps": [
+      "2eMgJmT8eWveuB2rVc8j4uuLkpLpRQvR7b274x1fFd8FSDQbrr3VoHx9hQfx6dynyvHB65RbHhecMbLTgBDfnZaY",
+      "4Saz9eQyeSLSCct7orr4JR5EaMEYjXshgqcCXkMt3L7sxpnHUFYxCCw3sxmsigwWjD7uy6tFLYgq7bMQSV8sx3rM",
+      "4jDNYnin5XwULhC5tM4545g6ZVP3zVxHJjnboAk3hwdbebqk5Amnayu8zfA6HwngmeTjy9WpbHV9yfugDDHGY25n",
+      "2ufUSDwUSKPVTbtE7yz8VZqvQixjeMxomC9zcijEEPYYB8xohDczCsUitRzKSs3Gv1obC7BjVBbQc9KRGEWn5dfD"
+    ],
+    "circuit": [
+      "5YtftEimvzU3uWuL9LEj4QhADatL16XDw6GQXjN5MkC2LBCBpy5Posod2szBsRsn8fGFLfuJBW1U1BvphLZWdtMY",
+      "5TiQEmXsHfoq4pRWZ4q566DZg54j53LNBDFGCccCmYk9YHX2icwCUFv8C5WQcZxmtGb5qWmnzPkNKjeMBkjK2wAe",
+      "RifGeSMk6b7pYbyCwuRqChW1DDYMVQSjr2tksXZxbk3MqMFc3qkDUeXR3H7XjLTB1PKMj8fftF6Tj8fVynaFn2a"
+    ],
+    "policy": "35hrRRKuMFaU1BmqQnyHA1KMnT6td7jjLfeFR17GVJMdXYZGhM7wr9hnAYK6DNSszrWJXaSUpvrZNL1Vgrzxw9tU"
+  },
+  "mainnet": {
+    "program": null,
+    "authority": null,
+    "review": null,
+    "execution": false
+  }
+}

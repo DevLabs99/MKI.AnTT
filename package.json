@@ -1,6 +1,6 @@
 {
   "name": "mki-antt",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "type": "module",
   "description": "Compile Rattle programs for Solana, test them in LiteSVM and check models with Lean 4 and AnTT.",
@@ -74,7 +74,17 @@
     "test:transactions": "node --test tests/transactions.mjs",
     "test:transactions-native": "node tests/transactions-native.mjs",
     "test:transactions-deployed": "node tests/transactions-deployed.mjs",
-    "test:transactions-ui": "node tests/transactions-ui.mjs"
+    "test:transactions-ui": "node tests/transactions-ui.mjs",
+    "pilot:build": "node scripts/pilot-build.mjs",
+    "pilot:proofs": "node scripts/pilot-build.mjs --check",
+    "test:pilot": "node --test tests/pilot.mjs",
+    "test:pilot-native": "node tests/pilot-native.mjs",
+    "test:pilot-ui": "node tests/pilot-ui.mjs",
+    "test:pilot-deployed": "node tests/pilot-deployed.mjs",
+    "pilot:custody": "node scripts/pilot-custody.mjs",
+    "test:pilot-rehearsal": "node tests/pilot-native.mjs --mainnet-snapshot",
+    "test:pilot-wallet": "node tests/pilot-wallet.mjs",
+    "test:pilot-api": "node tests/pilot-api.mjs"
   },
   "dependencies": {
     "@fontsource/ibm-plex-mono": "^5.2.0",
@@ -92,6 +102,7 @@
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "1.32.3",
+    "@sqds/multisig": "2.1.4",
     "@types/node": "^24.0.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",

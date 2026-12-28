@@ -24,7 +24,7 @@ export { inspectSwap }
 export { compare, discover, devnetQuote, assess } from './transactions.ts'
 
 type Account = AccountInfo<Buffer> | null
-function balance(a: Account, user: string, mint: string) {
+export function balance(a: Account, user: string, mint: string) {
   if (!a) return 0n
   if (
     !a.owner.equals(SPL) ||
