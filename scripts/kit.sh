@@ -7,6 +7,9 @@ file=".build/mki-tools-$$.zip"
 stage=$(mktemp -d .build/kit-XXXXXXXX)
 trap 'rm -f "$file"; rm -rf "$stage"' EXIT
 zip -qX "$file" NOTICE.md .gitignore package.json package-lock.json \
+  native/pilot-guard/{Cargo.toml,Cargo.lock,build.rs,operators.txt,src/lib.rs} proofs/pilot/Policy.{antt,lean} \
+  public/builds/pilot-guard.so src/pilot-{sdk.ts,records.ts,policy.ts,rpc.ts,api.ts,build.json,network.json} \
+  scripts/{pilot-build.mjs,pilot-custody.mjs,pilot-http.ts} tests/{pilot.mjs,pilot-native.mjs,pilot-rehearsal.mjs,pilot-deployed.mjs} \
   proofs/transactions/Guard.{lean,antt} native/transaction-guard/{Cargo.toml,Cargo.lock,build.rs,src/lib.rs} \
   src/{transaction-sdk.ts,transaction-explorer.ts,transactions.ts,transaction-build.json,transaction-network.json} \
   tests/{transactions.mjs,transactions-native.mjs,transactions-deployed.mjs,fixtures/devnet-swap.json} public/builds/transaction-guard.so \

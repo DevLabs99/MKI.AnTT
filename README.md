@@ -1,8 +1,10 @@
-# [MKI.AnTT] · 1.4.0
+# [MKI.AnTT] · 1.5.0
 
 A darkroom for Solana development. Flick through seven photographs, compile a Rattle program, check a theorem and compare the build with bytes on devnet. The portable edition runs locally. The full source includes the Java worker, Rust modules, Lean 4 and AnTT examples, MCP server and optional team catalogue.
 
 ## What changed
+
+[Mainnet Pilot](docs/pilot.md) adds read-only mainnet SOL/USDC pricing and a separately deployed devnet guard. Set persistent limits, simulate spending, verify finalized swaps and inspect the [public API](https://mki-antt.network/api/pilot). Funded mainnet execution is locked pending review and independent custody.
 
 [Verified Transactions](docs/transactions.md) adds a Solana devnet swap desk, a Rust transaction guard, per-wallet daily counters, a TypeScript SDK and a signature explorer. Compare live DLMM and DAMM v2 quotes with either the input or the output fixed. A connected Phantom or Solflare wallet must approve each submission. The [devnet guard](https://explorer.solana.com/address/6ijWABxArwnnyvJs6SZtYqYjTB5GduDUa7ENLd9jsgTS?cluster=devnet) is preselected. Run `npm run test:transactions-deployed` to check the deployed bytes and four signed swaps without a wallet. The account checks and model commitments are described in the guide. Lean 4 and AnTT run off-chain. Mainnet stays read-only. From a full checkout with dependencies installed, run `node tests/transactions-flow.mjs` to rehearse a deployment and two signed swaps in LiteSVM, reconstruct both receipts, and check the third swap against the daily budget.
 

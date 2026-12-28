@@ -26,6 +26,7 @@ codex mcp add mki-antt -- node "$PWD/agents/mki.mts"
 | Settlement | genesis_policy, genesis_verify, genesis_inspect |
 | Execution | execution_quote, execution_rehearse |
 | Transactions | transaction_discover, transaction_quote, transaction_simulate, transaction_inspect |
+| Pilot | pilot_quote, pilot_preview, pilot_receipt |
 | Network | get_rattle_node_report, get_cluster_status, get_validator, get_client_mix, get_recent_blocks, get_program_activity, inspect_program, verify_program |
 
 Start with get_example and compile_rattle using name `rattler_escrow.rt`. generate_client returns the TypeScript client and IDL. For verification use cluster `devnet`, program address, name and actual source. Inspect both the current match and matchedCompiler fields, since some deployments use 0.1.0. RPCs see the program address and your network address. Compilation remains local.
