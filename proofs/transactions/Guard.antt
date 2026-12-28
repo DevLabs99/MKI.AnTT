@@ -1,0 +1,62 @@
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
+from native.Nat use div-add-mod, add-mul, mul_assoc, mul_comm, mul-add-div
+
+pub slackFloor : (product slack remainder : ℕ) →
+  product ≡ slack * 10000 + remainder → remainder < 10000 → slack ≡ product / 10000
+slackFloor product slack remainder split bounded = omega (split, bounded)
+
+pub exactInput : (quoted slack minimum received : ℕ) →
+  minimum + slack ≡ quoted → minimum ≤ received → quoted ≤ received + slack
+exactInput quoted slack minimum received split settled = omega (split, settled)
+
+pub exactOutput : (quoted slack maximum paid start finish : ℕ) →
+  quoted + slack ≡ maximum → paid ≤ maximum → paid + finish ≡ start →
+  start ≤ finish + quoted + slack
+exactOutput quoted slack maximum paid start finish split cap balance = omega (split, cap, balance)
+
+pub spendCap : (used maxDebit actual daily : ℕ) →
+  used + maxDebit ≤ daily → actual ≤ maxDebit → used + actual ≤ daily
+spendCap used maxDebit actual daily limit paid = omega (limit, paid)
+
+pub wordBound : (used maxDebit actual daily : ℕ) →
+  used + maxDebit ≤ daily → actual ≤ maxDebit → daily ≤ 18446744073709551615 →
+  used + actual ≤ 18446744073709551615
+wordBound used maxDebit actual daily limit paid word = omega (limit, paid, word)
+
+pub conservation : (before after paid fee net : ℕ) →
+  after + paid ≡ before → net + fee ≡ paid → before ≡ after + net + fee
+conservation before after paid fee net debit fees = omega (debit, fees)
+
+pub liquidity : (vault remaining paid minimum : ℕ) →
+  remaining + paid ≡ vault → minimum ≤ paid → minimum ≤ vault
+liquidity vault remaining paid minimum outflow floor = omega (outflow, floor)
+
+pub ownerBound : (signed inputOwner outputOwner : ℕ) →
+  signed ≡ inputOwner → signed ≡ outputOwner → inputOwner ≡ outputOwner
+ownerBound signed inputOwner outputOwner debit credit = omega (debit, credit)
+
+pub order : (pre venue post count : ℕ) → pre + 1 ≡ venue →
+  venue + 1 ≡ post → post + 1 ≡ count → count ≡ pre + 3
+order pre venue post count first next last = omega (first, next, last)
+
+pub splitProduct : (total bps : ℕ) →
+  bps * total / 10000 ≡ total / 10000 * bps + (total % 10000 * bps) / 10000
+splitProduct total bps =
+    let q = total / 10000 in
+    let r = total % 10000 in
+    let expand : bps * total ≡ 10000 * (q * bps) + r * bps =
+        mul_comm bps total
+        ∙ ap (λ x. x * bps) (sym (div-add-mod total 10000))
+        ∙ add-mul (10000 * q) r bps
+        ∙ ap (λ x. x + r * bps) (mul_assoc 10000 q bps) in
+    ap (λ x. x / 10000) expand ∙ mul-add-div (omega) (q * bps) (r * bps)
+
+
+pub belowFloor : (quote discount minimum received : ℕ) →
+  minimum + discount ≡ quote → received + 1 ≡ minimum → received + discount < quote
+belowFloor quote discount minimum received sum oneShort = omega (sum, oneShort)
+
+pub reserveAfter : (start fee rent wrapped reserve : ℕ) →
+  fee + rent + wrapped + reserve ≤ start → reserve ≤ start - fee - rent - wrapped
+reserveAfter start fee rent wrapped reserve funded = omega (funded)

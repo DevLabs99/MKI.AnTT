@@ -1,0 +1,8 @@
+{
+  "models": "ab226e63ee2bee60493f399903651c264f53c7a1aceb9fa67c3036829aa6bea8",
+  "binary": "80c3aed1358580b57dbac5c1ff355c6d845a00149ea7ba01e60de62143bd4d83",
+  "bytes": 26840,
+  "tools": "anza-xyz/platform-tools v1.59",
+  "lean": "4.36.0",
+  "antt": "3237c14"
+}

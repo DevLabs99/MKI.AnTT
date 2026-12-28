@@ -2,6 +2,7 @@
 * text=auto eol=lf
 *.webp binary
 *.wasm binary
+*.so binary
 *.zip binary
 
 # Distinguish upstream sources and generated files in GitHub language statistics.
