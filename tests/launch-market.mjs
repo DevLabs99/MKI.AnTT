@@ -167,3 +167,52 @@ test('Only public reads may use a fallback, which must verify devnet first', asy
   await assert.rejects(rpc('sendTransaction', ['test']), /429/)
   assert.deepEqual(log, [[true, 'sendTransaction']])
 })
+
+test('Hosted manual redirect rejection, full devnet failover and sealed profile with all three links', async (t) => {
+  const url = link(Keypair.generate().publicKey.toBytes())
+  const data = Buffer.concat([Buffer.from([1]), Buffer.alloc(header - 1), pack(p)])
+  const log = []
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const { method } = JSON.parse(init.body)
+    assert.equal(init.redirect, 'manual')
+    const host = new URL(url).host
+    log.push([host, method])
+    if (host === 'first.test')
+      return new Response(null, { status: 302, headers: { location: 'https://different.test/' } })
+    return Response.json({
+      jsonrpc: '2.0',
+      id: 1,
+      result:
+        method === 'getGenesisHash'
+          ? 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG'
+          : {
+              value: {
+                owner: 'recr1L3PCGKLbckBqMNcJhuuyU1zgo8nBhfLVsJNwr5',
+                data: [data.toString('base64'), 'base64'],
+                executable: false,
+              },
+            },
+    })
+  })
+  const get = (method = 'GET') =>
+    tokenMetadata(new Request(url, { method }), ['https://first.test', 'https://second.test'])
+  const r = await get()
+  assert.equal(r.status, 200)
+  assert.deepEqual(log, [
+    ['first.test', 'getGenesisHash'],
+    ['second.test', 'getGenesisHash'],
+    ['second.test', 'getAccountInfo'],
+  ])
+  const j = await r.json()
+  assert.deepEqual(j.extensions, {
+    website: 'https://example.org/',
+    twitter: 'https://x.com/example',
+    telegram: 'https://t.me/example',
+  })
+  assert.equal(j.telegram, j.extensions.telegram)
+  assert.equal(j.image, undefined)
+  const h = await get('HEAD')
+  assert.equal(h.status, 200)
+  assert.equal(await h.text(), '')
+  assert.equal(log.length, 6)
+})
