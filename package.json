@@ -84,7 +84,13 @@
     "pilot:custody": "node scripts/pilot-custody.mjs",
     "test:pilot-rehearsal": "node tests/pilot-native.mjs --mainnet-snapshot",
     "test:pilot-wallet": "node tests/pilot-wallet.mjs",
-    "test:pilot-api": "node tests/pilot-api.mjs"
+    "test:pilot-api": "node tests/pilot-api.mjs",
+    "launch:build": "node scripts/launch-build.mjs",
+    "launch:capture": "node scripts/launch-capture.mjs",
+    "test:launch": "node --test tests/launch.mjs",
+    "test:launch-native": "node scripts/launch-build.mjs --check && node tests/launch-vm.mjs",
+    "test:launch-devnet": "node tests/launch-devnet.mjs",
+    "test:launch-ui": "node tests/launch-ui.mjs"
   },
   "dependencies": {
     "@fontsource/ibm-plex-mono": "^5.2.0",
@@ -92,6 +98,7 @@
     "@fontsource/silkscreen": "^5.2.0",
     "@meteora-ag/cp-amm-sdk": "2.0.1",
     "@meteora-ag/dlmm": "2.0.1",
+    "@meteora-ag/dynamic-bonding-curve-sdk": "3.0.1",
     "@solana/kit": "8.7.0",
     "@solana/web3.js": "1.98.4",
     "buffer": "6.0.3",

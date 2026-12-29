@@ -1,0 +1,457 @@
+import { getPoolDecoder, POOL_DISCRIMINATOR } from '@meteora-ag/cp-amm-sdk'
+import { Buffer } from 'buffer'
+import { Keypair, PublicKey, VersionedTransaction, ComputeBudgetProgram } from '@solana/web3.js'
+import * as k from '@solana/kit'
+import * as d from '@meteora-ag/dynamic-bonding-curve-sdk'
+import {
+  decodeLaunch,
+  DEVNET,
+  PROGRAM,
+  DBC,
+  WSOL,
+  TOKEN,
+  DAMM,
+  DAMM_CONFIG,
+  pk,
+  instructions,
+  message,
+  toWeb3,
+  walletAddress,
+  type Terms,
+} from './venue.ts'
+import { reserves, supplies, sha, type LaunchSpec, type Scenario, rehearse, modes } from './policy.ts'
+import build from './build.json' with { type: 'json' }
+
+const url = 'https://api.devnet.solana.com'
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
+export type Wallet = {
+  publicKey: { toString: () => string } | null
+  connect: () => Promise<unknown>
+  disconnect?: () => Promise<void>
+  signTransaction: (tx: VersionedTransaction) => Promise<VersionedTransaction>
+}
+export const explorer = (s: string, tx = false) =>
+  'https://explorer.solana.com/' + (tx ? 'tx/' : 'address/') + s + '?cluster=devnet'
+const encode = (tx: VersionedTransaction) => Buffer.from(tx.serialize()).toString('base64')
+type StoredAccount = { data: [string, 'base64']; owner: string; executable: boolean; lamports: number }
+const acct = (a: StoredAccount | null) =>
+  a && { ...a, data: Buffer.from(a.data[0], 'base64'), owner: pk(a.owner) }
+const loader = pk('BPFLoaderUpgradeab1e11111111111111111111111')
+const programData = String(PublicKey.findProgramAddressSync([pk(PROGRAM).toBuffer()], loader)[0])
+export async function rpc(method: string, params: unknown[] = []): Promise<any> {
+  for (let n = 0; n < 4; n++) {
+    let res: Response
+    try {
+      res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+        signal: AbortSignal.timeout(15500),
+        redirect: 'error',
+      })
+    } catch {
+      if (n === 3 || method === 'sendTransaction')
+        throw Error('Devnet RPC unavailable. Check your receipt before retrying.')
+      await pause(500 * (n + 1))
+      continue
+    }
+    if ((res.status === 429 || res.status >= 500) && n < 3 && method !== 'sendTransaction') {
+      await pause(1000 * (n + 1))
+      continue
+    }
+    if (!res.ok) throw Error('Devnet RPC ' + res.status + '. Please try again later.')
+    const r = await res.json()
+    if (r.error) throw Error('Devnet rejected ' + method + ' · ' + String(r.error.message).slice(0, 180))
+    if (r.id !== 1 || r.jsonrpc !== '2.0' || r.result === undefined)
+      throw Error('Incomplete devnet response.')
+    return r.result
+  }
+  throw Error('Devnet is unavailable.')
+}
+export async function cluster() {
+  if ((await rpc('getGenesisHash')) !== DEVNET) throw Error('Wrong network. Only Solana devnet is allowed.')
+}
+const multiple = async (keys: string[], minContextSlot = 0) => {
+  const r = await rpc('getMultipleAccounts', [
+    keys,
+    { commitment: 'finalized', encoding: 'base64', minContextSlot },
+  ])
+  if (
+    !Array.isArray(r.value) ||
+    r.value.length !== keys.length ||
+    !Number.isSafeInteger(r.context.slot) ||
+    r.context.slot < minContextSlot
+  )
+    throw Error('Invalid finalized account response.')
+  return { accounts: (r.value as (StoredAccount | null)[]).map(acct), slot: r.context.slot as number }
+}
+export async function readiness() {
+  await cluster()
+  const {
+    accounts: [guard, pd, venue, amm, fee],
+    slot,
+  } = await multiple([PROGRAM, programData, DBC, DAMM, DAMM_CONFIG])
+  if (
+    !guard?.executable ||
+    !pd ||
+    !guard.owner.equals(loader) ||
+    !pd.owner.equals(loader) ||
+    guard.data.length !== 36 ||
+    guard.data.readUInt32LE() !== 2 ||
+    String(pkBytes(guard.data.subarray(4))) !== programData ||
+    pd.data.length !== 45 + build.bytes ||
+    pd.data.readUInt32LE() !== 3 ||
+    (await sha(pd.data.subarray(45))) !== build.binary
+  )
+    throw Error('Guard missing or deployed bytes changed. Signing disabled.')
+  if (!venue?.executable || !amm?.executable || fee?.owner.toString() !== DAMM)
+    throw Error('Required Meteora programs or fee configuration unavailable.')
+  return { slot, binary: build.binary, deployedSlot: Number(pd.data.readBigUInt64LE(4)) }
+}
+const pkBytes = (b: Uint8Array) => new PublicKey(b)
+const balance = async (s: string) => {
+  const r = await rpc('getBalance', [s, { commitment: 'confirmed' }])
+  if (!Number.isSafeInteger(r?.value)) throw Error('Cannot read balance.')
+  return r.value as number
+}
+type Signer = Keypair | k.KeyPairSigner
+export type Plan = {
+  action: 'Launch' | 'Buy' | 'Graduate'
+  terms: Terms
+  hash: string
+  actor: string
+  wire: string
+  expiry: number
+  signers: Signer[]
+  fee: number
+  debit: number
+  compute: number
+  balance: number
+  minimum?: bigint
+  amount?: bigint
+}
+const wireTx = (wire: string) => VersionedTransaction.deserialize(Buffer.from(wire, 'base64'))
+async function review(
+  action: Plan['action'],
+  terms: Terms,
+  hash: string,
+  actor: string,
+  ixs: Parameters<typeof message>[1],
+  signers: Signer[],
+  amount?: bigint,
+  minimum?: bigint,
+): Promise<Plan> {
+  const available = await balance(actor)
+  if (available <= 0) throw Error('This wallet needs free devnet SOL. Never use mainnet funds.')
+  const { blockhash, lastValidBlockHeight: expiry } = (
+    await rpc('getLatestBlockhash', [{ commitment: 'confirmed' }])
+  ).value
+  const tx = message(actor, ixs, blockhash),
+    wire = encode(tx)
+  const report = await simulate(wire, actor, terms, action, false)
+  const fee = (
+    await rpc('getFeeForMessage', [
+      Buffer.from(tx.message.serialize()).toString('base64'),
+      { commitment: 'confirmed' },
+    ])
+  ).value
+  const debit = available - report.after
+  if (
+    !Number.isSafeInteger(fee) ||
+    fee <= 0 ||
+    fee > 30000 ||
+    !Number.isSafeInteger(debit) ||
+    debit < fee ||
+    debit > Number(amount ?? 0n) + 35000000 ||
+    debit >= available ||
+    !Number.isSafeInteger(expiry)
+  )
+    throw Error('Debit or fee outside the devnet limit. Refresh and review again.')
+  return {
+    action,
+    terms,
+    hash,
+    actor,
+    signers,
+    wire,
+    fee,
+    debit,
+    expiry,
+    compute: report.compute,
+    balance: available,
+    amount,
+    minimum,
+  }
+}
+export function poolLock(account: ReturnType<typeof acct>, mint: string) {
+  if (!account || account.owner.toString() !== DAMM) throw Error('Missing or invalid graduated pool.')
+  const pool = getPoolDecoder().decode(account.data)
+  if (
+    !Buffer.from(pool.discriminator).equals(Buffer.from(POOL_DISCRIMINATOR)) ||
+    pool.tokenAMint !== mint ||
+    pool.tokenBMint !== WSOL ||
+    pool.liquidity <= 0n ||
+    pool.permanentLockLiquidity <= 0n ||
+    pool.permanentLockLiquidity > pool.liquidity
+  )
+    throw Error('Unexpected DAMM pair or no permanent liquidity lock.')
+  return {
+    permanent: pool.permanentLockLiquidity,
+    total: pool.liquidity,
+    fullyLocked: pool.permanentLockLiquidity === pool.liquidity,
+  }
+}
+async function simulate(wire: string, actor: string, t: Terms, action: Plan['action'], sigVerify: boolean) {
+  const amm = await d.deriveDammV2PoolAddress(DAMM_CONFIG, k.address(t.mint), WSOL)
+  const { value: v } = await rpc('simulateTransaction', [
+    wire,
+    {
+      sigVerify,
+      encoding: 'base64',
+      commitment: 'confirmed',
+      accounts: { encoding: 'base64', addresses: [actor, t.config, t.pool, t.mint, amm] },
+    },
+  ])
+  if (v.err)
+    throw Error(
+      'Simulation rejected · ' +
+        JSON.stringify(v.err).slice(0, 130) +
+        '. Check the test balance and curve state.',
+    )
+  const [payer, cfg, pool, mint, graduated] = (v.accounts as StoredAccount[]).map(acct)
+  if (!payer || !Number.isSafeInteger(payer.lamports) || !v.unitsConsumed)
+    throw Error('Simulation did not return all account data.')
+  const state = decodeLaunch(cfg, pool, mint, t, action === 'Launch')
+  if (action === 'Buy' && state.quote !== t.threshold)
+    throw Error('Simulated purchase did not fill the reserve.')
+  if (action === 'Graduate' && (!state.migrated || !poolLock(graduated, t.mint).fullyLocked))
+    throw Error('Migration did not create the expected pool.')
+  return { after: payer.lamports, compute: v.unitsConsumed as number }
+}
+export async function prepare(spec: LaunchSpec, actor: string, mode: Scenario = modes[0]) {
+  if (!rehearse(spec, mode).passed || mode !== modes[0])
+    throw Error('Reset the failed scenario before preparing a launch.')
+  walletAddress(actor)
+  await readiness()
+  const config = Keypair.generate(),
+    mint = Keypair.generate()
+  const { terms, ixs, hash } = await instructions(
+    spec,
+    actor,
+    String(config.publicKey),
+    String(mint.publicKey),
+  )
+  return review('Launch', terms, hash, actor, ixs, [config, mint])
+}
+const sigOf = (tx: VersionedTransaction) => k.getBase58Decoder().decode(tx.signatures[0])
+export async function validateWallet(w: Wallet, plan: Plan, tx: VersionedTransaction) {
+  if (
+    String(w.publicKey) !== plan.actor ||
+    !Buffer.from(wireTx(plan.wire).message.serialize()).equals(Buffer.from(tx.message.serialize()))
+  )
+    throw Error(
+      'Wallet, fee or instructions changed. Nothing submitted. Check that your wallet is on devnet and review the original fee.',
+    )
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new Uint8Array(pk(plan.actor).toBytes()),
+    'Ed25519',
+    false,
+    ['verify'],
+  )
+  if (
+    !(await crypto.subtle.verify(
+      'Ed25519',
+      key,
+      new Uint8Array(tx.signatures[0]),
+      new Uint8Array(tx.message.serialize()),
+    ))
+  )
+    throw Error('Wallet signature missing or invalid.')
+}
+export async function signSend(plan: Plan, w: Wallet, save: (sig: string) => void) {
+  if (!w?.signTransaction || String(w.publicKey) !== plan.actor)
+    throw Error('Reconnect the reviewed wallet.')
+  await readiness()
+  const fresh = async () => {
+    const height = await rpc('getBlockHeight', [{ commitment: 'confirmed' }])
+    if (!Number.isSafeInteger(height) || height + 8 >= plan.expiry)
+      throw Error('Review expired. Prepare again for a fresh blockhash.')
+  }
+  await fresh()
+  // Add the ephemeral mint/config or position signatures before wallet review.
+  // Some wallets otherwise try to replace the fee or append instructions.
+  const tx = wireTx(plan.wire)
+  for (const s of plan.signers) {
+    if ('secretKey' in s) tx.sign([s])
+    else {
+      const sig = await crypto.subtle.sign(
+        'Ed25519',
+        s.keyPair.privateKey,
+        new Uint8Array(tx.message.serialize()),
+      )
+      tx.addSignature(pk(s.address), new Uint8Array(sig))
+    }
+  }
+  const approved = await w.signTransaction(VersionedTransaction.deserialize(tx.serialize()))
+  await validateWallet(w, plan, approved)
+  // Use only the verified payer signature from the wallet, never its instruction list.
+  tx.addSignature(pk(plan.actor), new Uint8Array(approved.signatures[0]))
+  await fresh()
+  const wire = encode(tx),
+    sig = sigOf(tx)
+  const now = await balance(plan.actor),
+    result = await simulate(wire, plan.actor, plan.terms, plan.action, true)
+  if (now !== plan.balance || now - result.after !== plan.debit || String(w.publicKey) !== plan.actor)
+    throw Error('Wallet balance or simulated debit changed. Please review again.')
+  await cluster()
+  save(sig)
+  const answer = await rpc('sendTransaction', [
+    wire,
+    { encoding: 'base64', skipPreflight: false, preflightCommitment: 'confirmed', maxRetries: 3 },
+  ])
+  if (answer !== sig) throw Error('Unexpected transaction identifier. Check the saved signature.')
+  return sig
+}
+export async function waitFinal(sig: string) {
+  for (let i = 0; i < 38; i++) {
+    const v = (await rpc('getSignatureStatuses', [[sig], { searchTransactionHistory: true }])).value[0]
+    if (v?.err) throw Error('Devnet transaction failed · ' + JSON.stringify(v.err))
+    if (v?.confirmationStatus === 'finalized') return v.slot as number
+    await pause(1500)
+  }
+  throw Error('Finalization pending. Use the saved signature to check again before retrying.')
+}
+export async function receipt(sig: string) {
+  if (!/^[1-9A-HJ-NP-Za-km-z]{80,90}$/.test(sig))
+    throw Error('Enter a devnet launch transaction signature.')
+  const proof = await readiness()
+  const r = await rpc('getTransaction', [
+    sig,
+    { encoding: 'base64', commitment: 'finalized', maxSupportedTransactionVersion: 0 },
+  ])
+  if (!r?.meta || r.meta.err || r.slot < proof.deployedSlot)
+    throw Error('No successful finalized launch for this build yet. Recheck the signature.')
+  const tx = wireTx(r.transaction[0]),
+    m = tx.message,
+    ixs = m.compiledInstructions
+  if (
+    sigOf(tx) !== sig ||
+    m.version !== 0 ||
+    ixs.length !== 5 ||
+    m.addressTableLookups.length ||
+    String(m.staticAccountKeys[ixs[4].programIdIndex]) !== PROGRAM ||
+    ixs[4].data.length !== 3
+  )
+    throw Error('This is not a guarded MKI launch.')
+  const [creator, config, pool, mint, partner] = ixs[4].accountKeyIndexes.map((n) =>
+    String(m.staticAccountKeys[n]),
+  )
+  const [, index, creatorPct] = ixs[4].data
+  const { name, symbol, uri } = d
+    .getInitializeVirtualPoolWithSplTokenInstructionDataDecoder()
+    .decode(ixs[3].data).params
+  const spec = {
+    name,
+    symbol,
+    uri,
+    supply: supplies[Math.floor(index / reserves.length)],
+    reserve: reserves[index % reserves.length],
+    creatorPct,
+    partner,
+  }
+  const { terms, ixs: expected, hash } = await instructions(spec, creator, config, mint)
+  if (
+    pool !== terms.pool ||
+    !Buffer.from(message(creator, expected, m.recentBlockhash).message.serialize()).equals(
+      Buffer.from(m.serialize()),
+    )
+  )
+    throw Error('Transaction differs from the specified launch.')
+  const amm = await d.deriveDammV2PoolAddress(DAMM_CONFIG, k.address(mint), WSOL)
+  const {
+    accounts: [c, p, t, graduated],
+    slot,
+  } = await multiple([config, pool, mint, amm], r.slot)
+  const current = decodeLaunch(c, p, t, terms)
+  const liquidity = current.migrated ? poolLock(graduated, mint) : null
+  return {
+    terms,
+    hash,
+    sig,
+    liquidity,
+    launchSlot: r.slot as number,
+    observedSlot: slot,
+    program: proof,
+    current,
+    amm: current.migrated ? amm : null,
+  }
+}
+export type Receipt = Awaited<ReturnType<typeof receipt>>
+export async function follow(sig: string, actor: string, action: 'Buy' | 'Graduate') {
+  const { terms, hash, current } = await receipt(sig)
+  const payer = k.createNoopSigner(walletAddress(actor)),
+    pool = k.address(terms.pool)
+  if (current.migrated) throw Error('This launch has already graduated.')
+  const client = new d.DynamicBondingCurveClient(k.createSolanaRpc(url))
+  const budget = [
+    ComputeBudgetProgram.setComputeUnitLimit({ units: 750000 }),
+    ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 0 }),
+  ]
+  if (action === 'Graduate') {
+    if (current.quote < terms.threshold) throw Error('The curve has not reached the required reserve.')
+    const r = await client.migration.migrateToDammV2({ payer, pool })
+    return review(
+      action,
+      terms,
+      hash,
+      actor,
+      [...budget, ...r.instructions.map(toWeb3)],
+      [r.firstPositionNftKeypair, r.secondPositionNftKeypair],
+    )
+  }
+  if (current.quote >= terms.threshold) throw Error('Reserve reached. Refresh before graduation.')
+  // The SDK closes the native token account after buying. Never close an existing wallet account.
+  const associated = PublicKey.findProgramAddressSync(
+    [pk(actor).toBuffer(), pk(TOKEN).toBuffer(), pk(WSOL).toBuffer()],
+    pk('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL'),
+  )[0]
+  if ((await multiple([String(associated)])).accounts[0])
+    throw Error('Use a devnet test wallet without an existing wrapped SOL account.')
+  const amountIn = ((terms.threshold - current.quote) * 100n + 98n) / 99n + 2n
+  const virtualPool = await client.state.getPool(pool),
+    config = await client.state.getPoolConfig(k.address(terms.config))
+  if (!virtualPool || !config || virtualPool.poolState.quoteReserve !== current.quote)
+    throw Error('Reserve moved. Refresh the report.')
+  const swapMode = d.SwapMode.PartialFill,
+    swapBaseForQuote = false
+  const quote = client.pool.swapQuote2({
+    virtualPool,
+    config,
+    swapBaseForQuote,
+    amountIn,
+    slippageBps: 50,
+    currentPoint: BigInt(Math.floor(Date.now() / 1000)),
+    swapMode,
+  })
+  if (quote.minimumAmountOut <= 0n) throw Error('No positive minimum output.')
+  const buy = await client.pool.swap2({
+    owner: payer,
+    pool,
+    swapBaseForQuote,
+    swapMode,
+    amountIn,
+    minimumAmountOut: quote.minimumAmountOut,
+    referralTokenAccount: null,
+  })
+  return review(
+    action,
+    terms,
+    hash,
+    actor,
+    [...budget, ...buy.instructions.map(toWeb3)],
+    [],
+    amountIn,
+    quote.minimumAmountOut,
+  )
+}

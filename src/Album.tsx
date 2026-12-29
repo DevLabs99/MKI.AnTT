@@ -69,6 +69,7 @@ function Clock() {
     </time>
   )
 }
+const Launch = lazy(() => import('./launch/Launch'))
 const Genesis = lazy(() => import('./Genesis'))
 export default function Album() {
   const [hash, setHash] = useState(() => location.hash)
@@ -77,6 +78,12 @@ export default function Album() {
     window.addEventListener('hashchange', update)
     return () => window.removeEventListener('hashchange', update)
   }, [])
+  if (hash === '#launch' || hash.startsWith('#launch/'))
+    return (
+      <Suspense fallback={<p>Opening MKI.Launch…</p>}>
+        <Launch route={hash} />
+      </Suspense>
+    )
   return !hash || hash.startsWith('#genesis') ? (
     <Suspense fallback={<p>Opening Genesis…</p>}>
       <Genesis route={hash || '#genesis'} />

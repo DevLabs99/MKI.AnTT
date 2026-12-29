@@ -1,0 +1,14 @@
+{
+  "deployment": "39ph2uhtNYw2FHtBVsQa27BJMVkn3yD94df1XuM1Ruf7d5TC2jQ3eUBR7pho2xG5ubFkhTKgwm9s3mmzxCwTn7RN",
+  "launch": "2bxWmHikGXNuAay8FMes1L2SbJ8g9KR3mHFv5DFuGb3R1m82dk3BrPRztMKDpFjdbpCFniAozikXNntrkjNp9TTd",
+  "buy": "5bs9iV48MvToibFhs3Ti6sF4cMC537EnRDGzXFvRhpQS4tooq9awoqPNtJYE3kLxLkpwETra1PTRvE32Lz4xH36M",
+  "migration": "4dKgS5jxU1YLEEDZb9NEStwATe7QQijCKiDgpGQSYWxYoopWzkjtPMnJm3L5k9vMVfSs69Kddrg1C2cTDXvt3JC5",
+  "guardSlot": 538436484,
+  "launchSlot": 538436534,
+  "buySlot": 538436584,
+  "migrationSlot": 538436625,
+  "mint": "FkNXdmCcQenTdsJpmsTQ9R6SEYh4jRhxsG1xVrapx2GK",
+  "pool": "9PdHo7ijQguumc9fmgbBN6VDCmUmzQgtyt38MVdegjgo",
+  "amm": "3Rf7skLS9FQWXFrTg341KCxgvkVbRbtMgPqy287oaDsY",
+  "specHash": "558dbf9dfd44dd89b593dc16b2d520e173bf312a3ba8edf6fb52dc23e318e39e"
+}

@@ -1,0 +1,106 @@
+export type LaunchSpec = {
+  name: string
+  symbol: string
+  uri: string
+  supply: number
+  reserve: string
+  creatorPct: number
+  partner: string
+}
+export const defaults: LaunchSpec = {
+  name: 'Penguin Pilot',
+  symbol: 'PILOT',
+  uri: '',
+  supply: 1000000,
+  reserve: '0.01',
+  creatorPct: 20,
+  partner: '',
+}
+export const supplies = [1000000, 1000000000]
+export const reserves = ['0.01', '0.1', '1', '10']
+export const thresholds = [10000000n, 100000000n, 1000000000n, 10000000000n]
+export const modes = ['As promised', 'Shift 1 lamport', 'Graduate early', 'Unlock 1% of LP'] as const
+export type Scenario = (typeof modes)[number]
+export function validate(spec: LaunchSpec) {
+  const { name, symbol, uri, supply, reserve, creatorPct, partner } = spec
+  if (
+    !name ||
+    name.trim() !== name ||
+    new TextEncoder().encode(name).length > 32 ||
+    /[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(name)
+  )
+    throw Error('Use a token name of 1 to 32 UTF-8 bytes without surrounding spaces or controls.')
+  if (!/^[A-Z0-9]{1,10}$/.test(symbol))
+    throw Error('Use 1 to 10 uppercase letters or digits for the ticker.')
+  if (uri) {
+    if (!/^https:\/\/[\x21-\x7e]+$/.test(uri) || uri.length > 64)
+      throw Error('Use an HTTPS metadata link of at most 64 characters, or leave it empty.')
+    const u = new URL(uri)
+    if (u.username || u.password || !u.hostname)
+      throw Error('Use a public metadata link without credentials.')
+  }
+  if (!supplies.includes(supply) || !reserves.includes(reserve))
+    throw Error('Choose a supported launch profile.')
+  if (!Number.isInteger(creatorPct) || creatorPct < 0 || creatorPct > 100)
+    throw Error('Creator share must be a whole percentage from 0 to 100.')
+  if (partner && !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(partner))
+    throw Error('Enter a valid Solana partner address.')
+  return supplies.indexOf(supply) * reserves.length + reserves.indexOf(reserve)
+}
+export function shares(net: bigint, pct: number) {
+  if (
+    typeof net !== 'bigint' ||
+    net < 0n ||
+    net > 18446744073709551615n ||
+    !Number.isInteger(pct) ||
+    pct < 0 ||
+    pct > 100
+  )
+    throw Error('Invalid net fee or percentage.')
+  const creator = (net * BigInt(pct)) / 100n
+  return { creator, partner: net - creator }
+}
+export function sol(n: bigint) {
+  return (n / 1000000000n).toString() + '.' + (n % 1000000000n).toString().padStart(9, '0')
+}
+export function rules(s: LaunchSpec) {
+  validate(s)
+  return { threshold: thresholds[reserves.indexOf(s.reserve)], ...shares(10000n, s.creatorPct), lock: 100 }
+}
+export function compare(s: LaunchSpec, received: ReturnType<typeof rules>) {
+  const x = rules(s)
+  const failures: string[] = []
+  if (received.threshold < x.threshold)
+    failures.push('Graduation is one or more lamports below the required reserve.')
+  if (received.creator + received.partner !== x.creator + x.partner) failures.push('The fee total changed.')
+  if (received.creator !== x.creator || received.partner !== x.partner)
+    failures.push(
+      received.creator === x.creator - 1n && received.partner === x.partner + 1n
+        ? 'The fee total matches, but the creator is short 1 lamport.'
+        : 'The payout differs from the published split.',
+    )
+  if (received.lock !== x.lock) failures.push('All migrated LP must be permanently locked.')
+  return failures
+}
+export function rehearse(s: LaunchSpec, mode: Scenario) {
+  const promised = rules(s),
+    actual = { ...promised }
+  if (mode === modes[1]) {
+    const offset = actual.creator === 0n ? -1n : 1n
+    actual.creator -= offset
+    actual.partner += offset
+  } else if (mode === modes[2]) actual.threshold--
+  else if (mode === modes[3]) actual.lock--
+  else if (mode !== modes[0]) throw Error('Unknown scenario.')
+  const failures = compare(s, actual)
+  return { mode, promised, actual, failures, passed: failures.length === 0 }
+}
+export function serialise(o: unknown) {
+  return JSON.stringify(o, (_, v) => (typeof v === 'bigint' ? String(v) : v), 2)
+}
+export async function sha(bytes: string | Uint8Array) {
+  const input = typeof bytes === 'string' ? new TextEncoder().encode(bytes) : new Uint8Array(bytes)
+  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', input)), (x) =>
+    x.toString(16).padStart(2, '0'),
+  ).join('')
+}

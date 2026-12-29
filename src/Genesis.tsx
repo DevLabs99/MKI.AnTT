@@ -491,6 +491,7 @@ export default function Genesis({ route, contractAddress }: { route: string; con
               Contract address
             </button>
           )}
+          <a href="#launch" style={{ color: 'var(--o)' }}>MKI.Launch ↗</a>
           <a href="#album">
             <Images />
             Album

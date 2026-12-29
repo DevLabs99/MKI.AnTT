@@ -1,0 +1,857 @@
+import { useState, useEffect, useRef, type ReactNode } from 'react'
+import {
+  ArrowUpRight,
+  Check,
+  ChevronLeft,
+  Copy,
+  Download,
+  ExternalLink,
+  Play,
+  RefreshCw,
+  ShieldCheck,
+  SlidersHorizontal,
+  Wallet as WalletIcon,
+  X,
+} from 'lucide-react'
+import {
+  defaults,
+  supplies,
+  reserves,
+  modes,
+  rehearse,
+  serialise,
+  sol,
+  validate,
+  type Scenario,
+  type LaunchSpec,
+} from './policy.ts'
+import {
+  prepare,
+  readiness,
+  receipt,
+  signSend,
+  waitFinal,
+  follow,
+  explorer,
+  type Plan,
+  type Receipt,
+  type Wallet,
+} from './client.ts'
+import { PROGRAM, walletAddress, shape } from './venue.ts'
+import build from './build.json'
+import flight from './flight.json'
+import './launch.css'
+
+const fmt = (n: number | bigint) => n.toLocaleString('en-US')
+const short = (s: string) => s.slice(0, 5) + '…' + s.slice(-5)
+const repo = 'https://github.com/DevLabs99/MKI.AnTT'
+const amounts = (n: number) => sol(BigInt(n)) + ' SOL'
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="ml-row">
+      <span>{label}</span>
+      <b>{children}</b>
+    </div>
+  )
+}
+function Link({ id, tx = false, full = false }: { id: string; tx?: boolean; full?: boolean }) {
+  return (
+    <a target="_blank" rel="noreferrer" href={explorer(id, tx)}>
+      {full ? id : short(id)} <ExternalLink size={13} />
+    </a>
+  )
+}
+function download(data: unknown, name: string) {
+  const blob = new Blob([serialise(data)], { type: 'application/json' }),
+    url = URL.createObjectURL(blob),
+    a = document.createElement('a')
+  a.href = url
+  a.download = name + '.json'
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 5000)
+}
+function stored() {
+  try {
+    return localStorage.getItem('mki.launch.last') || ''
+  } catch {
+    return ''
+  }
+}
+function Rehearsal({
+  s,
+  mode,
+  set,
+  locked,
+}: {
+  s: LaunchSpec
+  mode: Scenario
+  set: (m: Scenario) => void
+  locked: boolean
+}) {
+  const { promised: p, actual: a, failures, passed } = rehearse(s, mode)
+  const rows = [
+    ['Graduation reserve', 'SOL · minimum', sol(p.threshold), sol(a.threshold)],
+    ['Creator share', s.creatorPct + '% · lamports', fmt(p.creator), fmt(a.creator)],
+    ['Partner share', 100 - s.creatorPct + '% · lamports', fmt(p.partner), fmt(a.partner)],
+    ['Permanent lock', 'Migrated liquidity', p.lock + '%', a.lock + '%'],
+  ]
+  return (
+    <section className="ml-card ml-rehearse">
+      <div className="ml-title">
+        <h2>Break my launch</h2>
+        <span className="ml-tag">Local model</span>
+      </div>
+      <p>Change one rule and compare the outcome with your terms.</p>
+      <div className="ml-modes" role="group" aria-label="Test a scenario">
+        {modes.map((m) => (
+          <button type="button" key={m} disabled={locked} aria-pressed={mode === m} onClick={() => set(m)}>
+            {m}
+          </button>
+        ))}
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Launch rule</th>
+            <th>Promised</th>
+            <th>Simulated</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(([l, u, x, y]) => (
+            <tr key={l} className={x === y ? '' : 'ml-diff'}>
+              <th scope="row">
+                {l}
+                <small>{u}</small>
+              </th>
+              <td>{x}</td>
+              <td>{y}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className={'ml-result ' + (passed ? '' : 'ml-fail')} aria-live="polite">
+        <b>{passed ? 'Rehearsal passed' : 'Rehearsal failed'}</b>
+        {passed ? 'The reserve, both payouts and the liquidity lock match.' : failures.join(' ')}
+      </div>
+      <p className="ml-caption">
+        One swap with 10,000 lamports after protocol deductions. The creator share rounds down and the
+        partner gets the remainder.
+      </p>
+      {!passed && (
+        <button className="ml-outline" disabled={locked} onClick={() => set(modes[0])}>
+          Reset to published terms
+        </button>
+      )}
+    </section>
+  )
+}
+function Verification({ verified }: { verified: boolean }) {
+  return (
+    <details className="ml-card ml-details">
+      <summary>
+        <ShieldCheck size={19} /> Verification scope <span>+</span>
+      </summary>
+      <p>
+        Lean 4 and AnTT check separate arithmetic models off-chain. The models cover fee rounding, payout
+        conservation, lock allocation and reserve bounds. They do not prove the deployed AMM or a token’s
+        value.
+      </p>
+      <p>
+        LiteSVM tests the eight templates against captured devnet programs. The browser model above is
+        illustrative. Wallet review separately simulates your exact transaction on devnet.
+      </p>
+      <p>
+        The Rust guard checks the resulting SPL mint, DBC accounts, fee recipient, share, curve parameters
+        and permanent lock configuration. A mismatch aborts creation. It cannot control later calls made
+        directly to Meteora.
+      </p>
+      <Row label="Guard">
+        <Link id={PROGRAM} />
+      </Row>
+      <Row label="Deployed code">{verified ? 'Matches build' : 'Awaiting chain check'}</Row>
+      <p>Guard SHA-256</p>
+      <code>{build.binary}</code>
+      <p>Model SHA-256</p>
+      <code>{build.models}</code>
+      <div className="ml-links">
+        <a href={repo + '/tree/main/proofs/launch'} target="_blank" rel="noreferrer">
+          Lean 4 &amp; AnTT ↗
+        </a>
+        <a href={repo + '/blob/main/tests/launch-vm.mjs'} target="_blank" rel="noreferrer">
+          LiteSVM tests ↗
+        </a>
+        <a href={repo + '/tree/main/native/launch-guard'} target="_blank" rel="noreferrer">
+          Rust source ↗
+        </a>
+      </div>
+    </details>
+  )
+}
+export default function Launch({ route }: { route: string }) {
+  const sig = route.startsWith('#launch/') ? route.slice(8) : ''
+  const [spec, change] = useState({ ...defaults }),
+    [mode, setMode] = useState<Scenario>(modes[0]),
+    [provider, setProvider] = useState<Wallet>(),
+    [owner, setOwner] = useState('')
+  const [status, setStatus] = useState<'Checking' | 'Verified' | 'Unavailable'>('Checking')
+  const [task, setTask] = useState(''),
+    [error, setError] = useState(''),
+    [notice, setNotice] = useState('')
+  const [plan, setPlan] = useState<Plan>(),
+    [agree, setAgree] = useState(false),
+    [report, show] = useState<Receipt>()
+  const [lookup, setLookup] = useState(''),
+    [last, setLast] = useState(stored),
+    [sent, setSent] = useState('')
+  const running = useRef(false),
+    reviewPane = useRef<HTMLDivElement>(null)
+  const invalid = (() => {
+    try {
+      validate(spec)
+      if (spec.partner) walletAddress(spec.partner)
+      return ''
+    } catch (e) {
+      return (e as Error).message
+    }
+  })()
+  const blocked = !!task,
+    canPrepare = !blocked && !!owner && status === 'Verified' && !invalid && mode === modes[0]
+  const run = async (label: string, fn: () => Promise<void>) => {
+    if (running.current) return
+    running.current = true
+    setTask(label)
+    setError('')
+    setNotice('')
+    try {
+      await fn()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Request failed. Try again.')
+    } finally {
+      setTask('')
+      running.current = false
+    }
+  }
+  const reset = () => {
+    setPlan(undefined)
+    setAgree(false)
+    setError('')
+    setNotice('')
+  }
+  const update = (fields: Partial<LaunchSpec>) => {
+    reset()
+    change({ ...spec, ...fields })
+  }
+  const check = async () => {
+    setStatus('Checking')
+    try {
+      await readiness()
+      setStatus('Verified')
+    } catch (e) {
+      setStatus('Unavailable')
+      throw e
+    }
+  }
+  const inspect = async (id: string) => {
+    setStatus('Checking')
+    try {
+      const result = await receipt(id)
+      if (location.hash === '#launch/' + id) {
+        show(result)
+        setStatus('Verified')
+      }
+    } catch (e) {
+      setStatus('Unavailable')
+      throw e
+    }
+  }
+  useEffect(() => {
+    const oldTitle = document.title
+    document.title = '[MKI.Launch] · Solana devnet'
+    let cancelled = false
+    reset()
+    show(undefined)
+    setSent('')
+    window.scrollTo(0, 0)
+    let id: number
+    const loadRoute = () => {
+      if (cancelled) return
+      if (running.current) {
+        id = window.setTimeout(loadRoute, 80)
+        return
+      }
+      reset()
+      show(undefined)
+      void run(sig ? 'Reading finalized launch' : 'Checking devnet', () => (sig ? inspect(sig) : check()))
+    }
+    id = window.setTimeout(loadRoute, 0)
+    return () => {
+      cancelled = true
+      window.clearTimeout(id)
+      document.title = oldTitle
+    }
+  }, [sig])
+  useEffect(() => {
+    if (plan || (error && owner))
+      reviewPane.current?.scrollIntoView({ behavior: 'instant', block: 'nearest' })
+  }, [plan, error])
+  const connect = (name: string) =>
+    run('Connecting ' + name, async () => {
+      const w = window as typeof window & { phantom?: { solana?: Wallet }; solflare?: Wallet }
+      const p = name === 'Phantom' ? w.phantom?.solana : w.solflare
+      if (!p?.connect || !p.signTransaction)
+        throw Error(
+          'Open this page in ' +
+            name +
+            ' or install its wallet extension. Select devnet and a test account.',
+        )
+      await p.connect()
+      const address = String(p.publicKey)
+      walletAddress(address)
+      reset()
+      setProvider(p)
+      setOwner(address)
+    })
+  const start = (action: Plan['action']) =>
+    run('Simulating on devnet', async () => {
+      if (!owner || String(provider?.publicKey) !== owner) throw Error('Connect the selected wallet first.')
+      setAgree(false)
+      const next = action === 'Launch' ? await prepare(spec, owner, mode) : await follow(sig, owner, action)
+      if (location.hash === route) setPlan(next)
+    })
+  const send = () =>
+    run('Checking wallet and transaction', async () => {
+      if (!plan || !provider || !agree || location.hash !== route || status !== 'Verified') return
+      const action = plan.action
+      try {
+        const submitted = await signSend(plan, provider, (s) => {
+          setSent(s)
+          if (action === 'Launch') {
+            setLast(s)
+            try {
+              localStorage.setItem('mki.launch.last', s)
+            } catch {
+              /* The on-screen signature is still available. */
+            }
+          }
+        })
+        setTask('Waiting for finalization')
+        const slot = await waitFinal(submitted)
+        if (action === 'Launch') {
+          location.hash = 'launch/' + submitted
+        } else {
+          await inspect(sig)
+          setNotice(action + ' finalized at slot ' + fmt(slot) + '.')
+        }
+      } finally {
+        setPlan(undefined)
+        setAgree(false)
+      }
+    })
+  const switchReport = (id: string) => {
+    if (blocked) return
+    const next = id.trim()
+    if (!/^[1-9A-HJ-NP-Za-km-z]{80,90}$/.test(next)) {
+      setError('Enter the full launch signature from Solana devnet.')
+      return
+    }
+    if (sig === next) void run('Refreshing launch', () => inspect(sig))
+    else location.hash = 'launch/' + next
+  }
+  const downloadSpec = () => {
+    if (invalid) return
+    download(
+      {
+        network: 'solana-devnet',
+        status: 'Draft · no transaction',
+        spec,
+        curve: shape(spec),
+        model: modes.map((x) => rehearse(spec, x)),
+        build,
+      },
+      spec.symbol + '-launch-draft',
+    )
+  }
+  const wallet = (
+    <div className="ml-wallet">
+      {owner ? (
+        <>
+          <span>
+            <WalletIcon size={16} /> {short(owner)}
+          </span>
+          <button
+            aria-label="Disconnect wallet"
+            disabled={blocked}
+            onClick={() => {
+              reset()
+              void provider?.disconnect?.().catch(() => {})
+              setProvider(undefined)
+              setOwner('')
+            }}
+          >
+            <X size={16} />
+          </button>
+        </>
+      ) : (
+        <>
+          {['Phantom', 'Solflare'].map((b) => (
+            <button key={b} disabled={blocked} onClick={() => connect(b)}>
+              <WalletIcon size={15} />
+              {b}
+            </button>
+          ))}
+        </>
+      )}
+    </div>
+  )
+  const t = report?.sig === sig ? report.terms : undefined,
+    c = report?.current
+  return (
+    <div className="ml">
+      <div className="ml-wrap">
+        <header className="ml-head">
+          <a href="#genesis" aria-label="Back to MKI.AnTT" className="ml-brand">
+            <ChevronLeft size={17} />
+            <span>
+              [MKI.<em>Launch</em>]
+            </span>
+          </a>
+          <span className="ml-chip">Devnet only</span>
+          {wallet}
+        </header>
+        <main>
+          <section className="ml-hero">
+            <img alt="" src={sig ? '/frames/compare.webp' : '/frames/prover.webp'} />
+            <div>
+              <span className="ml-kicker">Meteora DBC → DAMM v2</span>
+              <h1>
+                Launch <em>{sig ? 'report' : 'rehearsal'}</em>
+              </h1>
+              <p>
+                {sig
+                  ? 'Check finalized accounts against the signed launch.'
+                  : 'Set the rules. Try to break them. Launch on devnet.'}
+              </p>
+            </div>
+          </section>
+          <div className="ml-strip">
+            <span className={'ml-indicator ' + status}>
+              {status === 'Verified'
+                ? 'Guard verified'
+                : status === 'Checking'
+                  ? 'Checking devnet'
+                  : 'Check unavailable'}
+            </span>
+            <span>Lean 4</span>
+            <span>AnTT</span>
+            <span>LiteSVM</span>
+            <button
+              disabled={blocked}
+              aria-label="Refresh devnet"
+              onClick={() => run('Refreshing devnet', () => (sig ? inspect(sig) : check()))}
+            >
+              <RefreshCw size={15} /> Refresh
+            </button>
+          </div>
+          {sig ? (
+            <div className="ml-grid ml-record">
+              <section className="ml-card">
+                <div className="ml-title">
+                  <h2>{t ? t.name : 'Verify launch'}</h2>
+                  {t && <span className="ml-tag">{t.symbol}</span>}
+                </div>
+                {t && c && report ? (
+                  <>
+                    <div className="ml-result">
+                      <b>
+                        {c.migrated
+                          ? 'Graduated to DAMM v2'
+                          : c.quote >= t.threshold
+                            ? 'Ready to graduate'
+                            : 'Bonding curve active'}
+                      </b>
+                      Launch terms verified at finalized slot {fmt(report.observedSlot)}.
+                    </div>
+                    <Row label="Issued supply">{fmt(t.units)}</Row>
+                    <Row label="Mint / freeze authorities">Revoked</Row>
+                    <Row label="Creator / partner split">
+                      {t.creatorPct}% / {100 - t.creatorPct}%
+                    </Row>
+                    <Row label="Permanent LP lock">100% configured</Row>
+                    {report.liquidity && (
+                      <Row label="Pool liquidity locked">
+                        {report.liquidity.fullyLocked
+                          ? '100% on-chain'
+                          : String((report.liquidity.permanent * 10000n) / report.liquidity.total / 100n) +
+                            '% of current pool'}
+                      </Row>
+                    )}
+                    <Row label="Graduation reserve">{sol(t.threshold)} SOL</Row>
+                    {!c.migrated && (
+                      <>
+                        <Row label="Current reserve">{sol(c.quote)} SOL</Row>
+                        <progress max={Number(t.threshold)} value={Number(c.quote)} />
+                      </>
+                    )}
+                    <Row label="Unclaimed creator fees">{fmt(c.creatorFees)} lamports</Row>
+                    <Row label="Unclaimed partner fees">{fmt(c.partnerFees)} lamports</Row>
+                    <p>
+                      Unclaimed counters can fall after a claim. The split applies separately to each swap
+                      on the bonding curve.
+                    </p>
+                    {!c.migrated && !plan && (
+                      <>
+                        <p>
+                          {owner
+                            ? 'Review a separate transaction to advance this devnet launch.'
+                            : 'Connect a test wallet to finish this curve or migrate its liquidity.'}
+                        </p>
+                        <button
+                          className="ml-primary"
+                          disabled={blocked || !owner || status !== 'Verified'}
+                          onClick={() => start(c.quote >= t.threshold ? 'Graduate' : 'Buy')}
+                        >
+                          {c.quote >= t.threshold
+                            ? 'Review DAMM v2 migration'
+                            : 'Review purchase to fill reserve'}
+                        </button>
+                      </>
+                    )}
+                  </>
+                ) : (
+                  <p>Waiting for a successful finalized devnet launch and matching guard.</p>
+                )}
+                <a className="ml-back" href="#launch">
+                  ← Configure another launch
+                </a>
+              </section>
+              <section className="ml-card">
+                <div className="ml-title">
+                  <h2>On-chain record</h2>
+                </div>
+                {t && report && (
+                  <>
+                    <Row label="Launch slot">{fmt(report.launchSlot)}</Row>
+                    <Row label="Creator">
+                      <Link id={t.creator} />
+                    </Row>
+                    <Row label="Partner">
+                      <Link id={t.partner} />
+                    </Row>
+                    <Row label="Mint">
+                      <Link id={t.mint} />
+                    </Row>
+                    <Row label="Configuration">
+                      <Link id={t.config} />
+                    </Row>
+                    <Row label="DBC pool">
+                      <Link id={t.pool} />
+                    </Row>
+                    {report.amm && (
+                      <Row label="DAMM v2 pool">
+                        <Link id={report.amm} />
+                      </Row>
+                    )}
+                    {flight.launch === sig && flight.buy && (
+                      <Row label="Reserve purchase">
+                        <Link id={flight.buy} tx />
+                      </Row>
+                    )}
+                    {flight.launch === sig && flight.migration && (
+                      <Row label="Graduation">
+                        <Link id={flight.migration} tx />
+                      </Row>
+                    )}
+                    <p>Specification SHA-256</p>
+                    <code>{report.hash}</code>
+                  </>
+                )}
+                <p>Launch transaction</p>
+                <code>
+                  {/^[1-9A-HJ-NP-Za-km-z]{80,90}$/.test(sig) ? (
+                    <Link id={sig} tx full />
+                  ) : (
+                    'Invalid signature'
+                  )}
+                </code>
+                {report && (
+                  <div className="ml-links">
+                    <button
+                      disabled={blocked}
+                      onClick={() =>
+                        run('Copying', async () => {
+                          await navigator.clipboard.writeText(location.href)
+                          setNotice('Report link copied.')
+                        })
+                      }
+                    >
+                      <Copy size={15} /> Copy report link
+                    </button>
+                    <button onClick={() => download(report, 'MKI-' + t?.symbol + '-report')}>
+                      <Download size={15} /> Report JSON
+                    </button>
+                  </div>
+                )}
+              </section>
+            </div>
+          ) : (
+            <div className="ml-grid">
+              <section className="ml-card ml-config">
+                <div className="ml-title">
+                  <h2>Token setup</h2>
+                  <SlidersHorizontal size={20} />
+                </div>
+                <fieldset disabled={blocked || !!plan}>
+                  <div className="ml-pair">
+                    <label>
+                      Token name
+                      <input
+                        value={spec.name}
+                        maxLength={32}
+                        onChange={(e) => update({ name: e.target.value })}
+                      />
+                    </label>
+                    <label>
+                      Ticker
+                      <input
+                        value={spec.symbol}
+                        maxLength={10}
+                        onChange={(e) => update({ symbol: e.target.value.toUpperCase() })}
+                      />
+                    </label>
+                  </div>
+                  <div className="ml-pair">
+                    <label>
+                      Fixed supply
+                      <select value={spec.supply} onChange={(e) => update({ supply: +e.target.value })}>
+                        {supplies.map((n) => (
+                          <option key={n} value={n}>
+                            {fmt(n)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Graduate at
+                      <select value={spec.reserve} onChange={(e) => update({ reserve: e.target.value })}>
+                        {reserves.map((r) => (
+                          <option key={r} value={r}>
+                            {r} SOL
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                  <div className="ml-percent">
+                    <label htmlFor="ml-split">Creator {spec.creatorPct}%</label>
+                    <span>Partner {100 - spec.creatorPct}%</span>
+                  </div>
+                  <input
+                    aria-label="Creator percentage"
+                    id="ml-split"
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={spec.creatorPct}
+                    onChange={(e) => update({ creatorPct: Number(e.target.value) })}
+                  />
+                  <label>
+                    Partner wallet · optional
+                    <input
+                      autoComplete="off"
+                      spellCheck="false"
+                      placeholder="Use creator wallet for both shares"
+                      value={spec.partner}
+                      onChange={(e) => update({ partner: e.target.value.trim() })}
+                    />
+                  </label>
+                  <details>
+                    <summary>Metadata &amp; curve settings</summary>
+                    <label>
+                      Metadata URL · optional
+                      <input
+                        type="url"
+                        maxLength={64}
+                        placeholder="https://…"
+                        autoComplete="off"
+                        value={spec.uri}
+                        onChange={(e) => update({ uri: e.target.value.trim() })}
+                      />
+                    </label>
+                    <p>
+                      The optional public URL is stored on-chain. Its contents may change. The guard checks
+                      the mint and fee terms only.
+                    </p>
+                    <Row label="SPL decimals">6</Row>
+                    <Row label="Curve fee / pool fee">1% / 1%</Row>
+                    <Row label="Supply at migration">≈ 25%</Row>
+                    <Row label="Lock beneficiary">Creator</Row>
+                    <Row label="Mint / freeze authority">None</Row>
+                  </details>
+                </fieldset>
+                {invalid && (
+                  <p role="alert" className="ml-error">
+                    {invalid}
+                  </p>
+                )}
+                <p className="ml-caption">
+                  Devnet SOL only. The graduation reserve is a target for buyers, separate from the cost to
+                  create the token.
+                </p>
+                {!owner && <p>Select devnet in Phantom or Solflare, then connect a test wallet.</p>}
+                {!plan && (
+                  <button className="ml-primary" onClick={() => start('Launch')} disabled={!canPrepare}>
+                    <Play size={16} />
+                    {mode !== modes[0] ? 'Failed scenario · launch blocked' : 'Simulate devnet launch'}
+                  </button>
+                )}
+                <button className="ml-save" disabled={!!invalid} onClick={downloadSpec}>
+                  <Download size={15} /> Save launch specification
+                </button>
+              </section>
+              <div>
+                {invalid ? (
+                  <section className="ml-card">
+                    <h2>Check token details</h2>
+                    <p>{invalid}</p>
+                  </section>
+                ) : (
+                  <Rehearsal
+                    s={spec}
+                    mode={mode}
+                    set={(m) => {
+                      reset()
+                      setMode(m)
+                    }}
+                    locked={blocked || !!plan}
+                  />
+                )}
+              </div>
+            </div>
+          )}
+          <div ref={reviewPane} className="ml-live" aria-live="polite">
+            {task && <p className="ml-result">{task}…</p>}
+            {error && (
+              <p className="ml-result ml-fail" role="alert">
+                {error}
+              </p>
+            )}
+            {notice && <p className="ml-result">{notice}</p>}
+            {sent && (
+              <p>
+                Last submission attempt · <Link id={sent} tx /> · Check confirmation before retrying.
+              </p>
+            )}
+            {plan && (
+              <section className="ml-card">
+                <div className="ml-title">
+                  <h2>Review {plan.action.toLowerCase()}</h2>
+                  <span className="ml-tag">Devnet simulation</span>
+                </div>
+                <p>
+                  {plan.action === 'Launch'
+                    ? 'Creates the mint, curve and config in one guarded transaction.'
+                    : plan.action === 'Buy'
+                      ? 'Buys the remaining curve allocation using test SOL with a 0.5% slippage limit.'
+                      : 'Moves the completed curve into a DAMM v2 pool. The creator position will be permanently locked.'}
+                </p>
+                <Row label="Token">
+                  {plan.terms.name} · {plan.terms.symbol}
+                </Row>
+                {plan.action === 'Launch' && (
+                  <>
+                    <Row label="Fixed units">{fmt(plan.terms.units)}</Row>
+                    <Row label="Target">{sol(plan.terms.threshold)} SOL</Row>
+                    <Row label="Fee shares">
+                      {plan.terms.creatorPct}% / {100 - plan.terms.creatorPct}%
+                    </Row>
+                    <Row label="Permanent lock">100%</Row>
+                    <Row label="Metadata URL">{plan.terms.uri || 'Empty'}</Row>
+                  </>
+                )}
+                <Row label="Payer">{plan.actor}</Row>
+                <Row label="Partner">{plan.terms.partner}</Row>
+                <Row label="Mint">{plan.terms.mint}</Row>
+                <Row label="Curve">{plan.terms.pool}</Row>
+                {plan.amount && <Row label="Maximum swap input">{sol(plan.amount)} SOL</Row>}
+                {plan.minimum && <Row label="Minimum raw units">{fmt(plan.minimum)}</Row>}
+                <Row label="Compute">{fmt(plan.compute)} CU</Row>
+                <Row label="Network fee">{amounts(plan.fee)}</Row>
+                <Row label="Simulated debit incl. fee">{amounts(plan.debit)}</Row>
+                <p>Specification SHA-256</p>
+                <code>{plan.hash}</code>
+                <label className="ml-accept">
+                  <input
+                    type="checkbox"
+                    disabled={blocked}
+                    checked={agree}
+                    onChange={(e) => setAgree(e.target.checked)}
+                  />
+                  I reviewed the addresses, rules and test SOL debit. Send to devnet after I sign.
+                </label>
+                <div className="ml-actions">
+                  <button disabled={blocked} onClick={reset}>
+                    Discard
+                  </button>
+                  <button
+                    className="ml-primary"
+                    disabled={blocked || !agree || status !== 'Verified'}
+                    onClick={send}
+                  >
+                    Sign &amp; send to devnet <ArrowUpRight size={16} />
+                  </button>
+                </div>
+              </section>
+            )}
+          </div>
+          {!plan && (
+            <section className="ml-card ml-find">
+              <div className="ml-title">
+                <h2>Find a launch</h2>
+              </div>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  switchReport(lookup)
+                }}
+              >
+                <input
+                  aria-label="Devnet launch signature"
+                  placeholder="Paste a devnet launch signature"
+                  value={lookup}
+                  onChange={(e) => setLookup(e.target.value)}
+                />
+                <button disabled={blocked || !lookup.trim()}>
+                  Verify <Check size={16} />
+                </button>
+              </form>
+              <div className="ml-links">
+                {flight.launch && (
+                  <button disabled={blocked} onClick={() => switchReport(flight.launch)}>
+                    See the test launch ↗
+                  </button>
+                )}
+                {last && (
+                  <button disabled={blocked} onClick={() => switchReport(last)}>
+                    Check my last launch ↗
+                  </button>
+                )}
+                <a href="https://faucet.solana.com" target="_blank" rel="noreferrer">
+                  Free devnet SOL ↗
+                </a>
+              </div>
+            </section>
+          )}
+          <Verification verified={status === 'Verified'} />
+        </main>
+        <footer>
+          <a href="#genesis">[MKI.AnTT]</a>
+          <span>Test tokens have no monetary value.</span>
+          <a href={repo + '/blob/main/docs/launch.md'} target="_blank" rel="noreferrer">
+            Developer guide ↗
+          </a>
+        </footer>
+      </div>
+    </div>
+  )
+}
