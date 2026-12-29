@@ -33,8 +33,8 @@ export function validate(spec: LaunchSpec) {
   if (!/^[A-Z0-9]{1,10}$/.test(symbol))
     throw Error('Use 1 to 10 uppercase letters or digits for the ticker.')
   if (uri) {
-    if (!/^https:\/\/[\x21-\x7e]+$/.test(uri) || uri.length > 64)
-      throw Error('Use an HTTPS metadata link of at most 64 characters, or leave it empty.')
+    if (!/^https:\/\/[\x21-\x7e]+$/.test(uri) || uri.length > 70)
+      throw Error('Use an HTTPS metadata link of at most 70 characters, or leave it empty.')
     const u = new URL(uri)
     if (u.username || u.password || !u.hostname)
       throw Error('Use a public metadata link without credentials.')

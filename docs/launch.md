@@ -4,12 +4,13 @@
 
 ## Try a launch
 
-1. Set a name, ticker and fee split. The partner address defaults to the creator. An optional HTTPS metadata URL is public and its contents can change. The client does not upload or host metadata.
-2. Choose a fixed supply of 1 million or 1 billion SPL tokens with six decimals. Choose 0.01, 0.1, 1 or 10 test SOL as the graduation reserve. The reserve is separate from account deposits and network fees.
-3. Try shifting one lamport, graduating one lamport early and unlocking 1% of the LP. Each local example must block launch. Reset to the published terms. Save the specification to keep the draft and four scenarios.
-4. Select devnet in Phantom or Solflare and connect. Simulate the launch, review the recipient, addresses, amounts and specification digest, then approve the exact transaction. The browser generates temporary mint and configuration signers locally. The test wallet signs as payer. A changed transaction, missing signature, expired blockhash or changed debit stops submission. Recheck the saved signature before retrying after a timeout.
-5. When finalized, check the report. To exercise the full flow on a fresh curve, review the separate purchase to fill the remaining reserve. Use a test wallet without an existing wrapped SOL associated account. Check the maximum SOL input, minimum token output and 0.5% slippage tolerance before signing.
-6. After the threshold is reached, review and sign the separate DAMM v2 migration. The report reads the resulting pool and compares permanently locked liquidity with total liquidity. Later external deposits can change the ratio. Save the report JSON or copy its public link.
+1. Enter the token name, ticker, supply, graduation target and fee split. The partner defaults to the creator. Choose 1 million or 1 billion tokens, each with six decimals, and a target of 0.01, 0.1, 1 or 10 devnet SOL.
+2. In **Token profile**, add a description, HTTPS website, X handle or profile and Telegram channel or invite. All fields are optional. Drop one PNG, JPEG or WebP onto the image area or browse for one. Use up to 5 MB and 24 megapixels. Check the square preview. The browser fits the whole picture on a dark background and compresses it to WebP up to 8 KiB. You can replace or remove the artwork. To use a custom HTTPS metadata URL instead, leave the profile empty and open **Metadata & curve settings**. The external host controls that content.
+3. Optionally enter the amount of devnet SOL to spend on a creator first buy. Leave it blank to skip. The preference is local to this tab and requires a separate approval after creation. It does not reserve a place in the order of trades. Try the three failing scenarios, restore the promised terms and save a draft with the specification and artwork.
+4. Connect Phantom or Solflare on devnet. For a built-in profile, choose **Review upload**. Check the image, links, record deposit and network fees before signing. Only use material you can share publicly. Uploading creates a public SPL Record and permanently relinquishes its write authority. The deposit stays locked even if you abandon the launch. If interrupted, review the same profile with the same wallet to resume. A completed identical record can be reused.
+5. Simulate the launch, check the accounts, amounts and specification digest, then approve the exact transaction. The browser generates temporary mint and configuration signers locally. Changed instructions, missing signatures, an expired blockhash or an unexpected debit stop submission. Recheck your receipt before retrying after a timeout.
+6. Once finalized, the token page shows the profile and balances. If the creator requested a first buy and the curve is still empty, select **Review creator buy** or **Skip**. The standard **Buy** and **Sell** controls are available to the creator and other holders. Enter an amount or use 25%, 50%, 75% or Max to sell. Review the 0.5% slippage limit, minimum output and net change before each signature. Use a separate devnet wallet without an existing wrapped SOL associated account. The client refuses to close a pre-existing account.
+7. To finish the curve, review the purchase of the remaining reserve. At the threshold, swaps pause until the separate migration finalizes. Check the DAMM v2 pool and initial permanent liquidity lock, then use the same token page to buy or sell there. Later external deposits can change the ratio of locked to total liquidity. Save the report JSON or copy its link.
 
 The test launch used 0.018406925 test SOL for creation, 0.010860486 for the purchase and 0.008378600 for graduation including deposits and fees. These are historical examples. Review the simulation for your own amounts.
 
@@ -20,6 +21,12 @@ The DBC profile has one price segment, a fixed 1% trading fee, no dynamic fee an
 The client checks the devnet genesis hash and the deployed guard bytes. It constructs a v0 transaction locally. Meteora creates the configuration and initializes the SPL pool. The [Rust guard](../native/launch-guard/src/lib.rs) runs last in the same transaction and checks the instruction order, account owners and identities, mint supply and authorities, fee schedule, split, price and liquidity parameters and permanent lock policy. A failed guard rolls back the creation instructions. Network fees can still apply. The separate purchase and migration use Meteora directly and are simulated and checked by the client. The guard has no custody or control over later external transactions.
 
 The [Lean 4](../proofs/launch/Rules.lean) and [AnTT](../proofs/launch/Rules.antt) files check nine arithmetic statements each under explicit premises. These include floor rounding, conservation, the one-unit discrepancy, reserve and supply bounds, price direction under a positive step, and lock allocation. Their combined digest is embedded in the guard. The checkers run off-chain. The scope excludes equivalence to the full venue implementation, economic outcomes, and independent security review. The in-browser scenario table is an arithmetic illustration. LiteSVM runs in the native test suite. The signing screen simulates the exact transaction via devnet RPC.
+
+## Inspect the creator flow
+
+The [artwork demo](https://mki-antt.network/#launch/4Mt8AJ4FEPvSEaucrXYcQcv211htRAscWxF3cWUUJ8dMBtdq7vN2xz9RQD7kyEgL75sXz7yS2zGrrp6odA6MQLU7) links to its [Metaplex JSON](https://mki-antt.network/m/S1xaJEQVtEAE8AvujmDQxA-CSZuyHxLnrpH1bqB22Ig) and [image](https://mki-antt.network/m/S1xaJEQVtEAE8AvujmDQxA-CSZuyHxLnrpH1bqB22Ig.webp). The read-only metadata endpoint decodes sealed, canonical profiles from finalized devnet records. It never fetches a creator's website. Devnet data can be reset. There is no guarantee that other wallets display every social field.
+
+The [trading demo](https://mki-antt.network/#launch/2nBGd3onjZKKHLJSXTeEJHpszqb1dukMKJ5jCLhxTKc7x5XU8xTzcxjp6KoM48WmH9peGg1H4MKS65P78sTjuK7c) includes public receipts for a 0.002 SOL creator purchase, a second buy, a partial sale, a reserve fill, graduation, and a buy and sale on DAMM v2. The [transaction list](../src/launch/examples.json) records the signatures and slots. The separate profile upload and subsequent trades are outside the creation guard's proof scope.
 
 ## Public evidence
 
@@ -42,9 +49,14 @@ npm run build
 npm run test:launch
 npm run test:launch-devnet -- --simulate
 npm run test:launch-ui
+npm run test:launch-market-ui
+npm run test:launch-trades
+npm run test:launch-trades -- --live
 ```
 
 The devnet test reads the four finalized transactions, the deployed guard, mint, curve, pool and LP position. The optional simulations submit no signatures. They exercise eight profiles, one invalid supply configuration rejected by Meteora and three changes rejected by the MKI guard.
+
+The market browser test uses the public demonstration wallet address and an adapter that cannot sign. It checks image selection, drag and drop, URL validation, creator intent, responsive layouts, transaction review and rejection of modified instructions. The trades audit validates the finalized receipts and compares the metadata and artwork with the on-chain record. Pass --live to fetch the hosted files.
 
 For native testing, point LEAN_SYSROOT at Lean 4.36.0, ANTT at the AnTT checkout built at 3237c14 with target/release/antt, and SBF_TOOLS at the extracted Anza platform-tools v1.59 directory. The build runs both checkers and compares two clean builds. Check the resulting [manifest](../src/launch/build.json) before using a locally compiled program. Capture fetches current devnet programs and accounts into the ignored .build directory. If an upstream program hash changes, inspect the change before updating the fixture.
 

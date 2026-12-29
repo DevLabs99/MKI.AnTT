@@ -1,4 +1,5 @@
 import { fileURLToPath, URL } from 'node:url'
+import { launchHttp } from './scripts/launch-http.ts'
 import { defineConfig } from 'vite'
 import { pilotHttp } from './scripts/pilot-http.ts'
 import react from '@vitejs/plugin-react'
@@ -9,9 +10,11 @@ export default defineConfig({
       name: 'mki-pilot-api',
       configureServer(s) {
         s.middlewares.use(pilotHttp)
+        s.middlewares.use(launchHttp)
       },
       configurePreviewServer(s) {
         s.middlewares.use(pilotHttp)
+        s.middlewares.use(launchHttp)
       },
     },
   ],

@@ -22,12 +22,21 @@ import {
 import { reserves, supplies, sha, type LaunchSpec, type Scenario, rehearse, modes } from './policy.ts'
 import build from './build.json' with { type: 'json' }
 
-const url = 'https://api.devnet.solana.com'
+import {
+  tradeRpc as url,
+  tokenAccount,
+  tokens,
+  maxBuy,
+  swapInstructions,
+  type Order,
+  type Trade,
+} from './trades.ts'
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
 export type Wallet = {
   publicKey: { toString: () => string } | null
   connect: () => Promise<unknown>
   disconnect?: () => Promise<void>
+  signAllTransactions?: (txs: VersionedTransaction[]) => Promise<VersionedTransaction[]>
   signTransaction: (tx: VersionedTransaction) => Promise<VersionedTransaction>
 }
 export const explorer = (s: string, tx = false) =>
@@ -38,6 +47,42 @@ const acct = (a: StoredAccount | null) =>
   a && { ...a, data: Buffer.from(a.data[0], 'base64'), owner: pk(a.owner) }
 const loader = pk('BPFLoaderUpgradeab1e11111111111111111111111')
 const programData = String(PublicKey.findProgramAddressSync([pk(PROGRAM).toBuffer()], loader)[0])
+// Use the secondary devnet endpoint only for reads of public chain data.
+// Neither simulations nor wallet transactions can take this route.
+const backup = 'https://solana-devnet.api.onfinality.io/public'
+const publicReads = new Set([
+  'getGenesisHash',
+  'getTransaction',
+  'getMultipleAccounts',
+  'getAccountInfo',
+  'getBalance',
+  'getSignatureStatuses',
+  'getBlockHeight',
+  'getMinimumBalanceForRentExemption',
+])
+let verifiedUntil = 0
+async function readPublic(method: string, params: unknown[]) {
+  if (!publicReads.has(method)) throw Error('Unsupported read.')
+  const read = async (m: string, a: unknown[]) => {
+    const response = await fetch(backup, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: m, params: a }),
+      signal: AbortSignal.timeout(8500),
+      redirect: 'error',
+    })
+    if (!response.ok) throw Error('Backup RPC unavailable.')
+    const r = await response.json()
+    if (r.id !== 1 || r.jsonrpc !== '2.0' || r.error || r.result === undefined)
+      throw Error('Invalid backup response.')
+    return r.result
+  }
+  if (Date.now() >= verifiedUntil || method === 'getGenesisHash') {
+    if ((await read('getGenesisHash', [])) !== DEVNET) throw Error('Wrong network.')
+    verifiedUntil = Date.now() + 30000
+  }
+  return method === 'getGenesisHash' ? DEVNET : read(method, params)
+}
 export async function rpc(method: string, params: unknown[] = []): Promise<any> {
   for (let n = 0; n < 4; n++) {
     let res: Response
@@ -50,12 +95,30 @@ export async function rpc(method: string, params: unknown[] = []): Promise<any> 
         redirect: 'error',
       })
     } catch {
+      if (n < 2 && publicReads.has(method)) {
+        try {
+          return await readPublic(method, params)
+        } catch {
+          /* Retry the primary. */
+        }
+      }
       if (n === 3 || method === 'sendTransaction')
         throw Error('Devnet RPC unavailable. Check your receipt before retrying.')
       await pause(500 * (n + 1))
       continue
     }
-    if ((res.status === 429 || res.status >= 500) && n < 3 && method !== 'sendTransaction') {
+    if (
+      (res.status === 429 || res.status === 403 || res.status >= 500) &&
+      n < 3 &&
+      method !== 'sendTransaction'
+    ) {
+      if (n < 2 && publicReads.has(method)) {
+        try {
+          return await readPublic(method, params)
+        } catch {
+          /* Retry the primary. */
+        }
+      }
       await pause(1000 * (n + 1))
       continue
     }
@@ -116,7 +179,7 @@ const balance = async (s: string) => {
 }
 type Signer = Keypair | k.KeyPairSigner
 export type Plan = {
-  action: 'Launch' | 'Buy' | 'Graduate'
+  action: 'Launch' | 'Buy' | 'Sell' | 'Graduate'
   terms: Terms
   hash: string
   actor: string
@@ -127,8 +190,8 @@ export type Plan = {
   debit: number
   compute: number
   balance: number
-  minimum?: bigint
-  amount?: bigint
+  trade?: Trade
+  received?: bigint
 }
 const wireTx = (wire: string) => VersionedTransaction.deserialize(Buffer.from(wire, 'base64'))
 async function review(
@@ -138,8 +201,7 @@ async function review(
   actor: string,
   ixs: Parameters<typeof message>[1],
   signers: Signer[],
-  amount?: bigint,
-  minimum?: bigint,
+  trade?: Trade,
 ): Promise<Plan> {
   const available = await balance(actor)
   if (available <= 0) throw Error('This wallet needs free devnet SOL. Never use mainnet funds.')
@@ -148,7 +210,7 @@ async function review(
   ).value
   const tx = message(actor, ixs, blockhash),
     wire = encode(tx)
-  const report = await simulate(wire, actor, terms, action, false)
+  const report = await simulate(wire, actor, terms, action, false, trade)
   const fee = (
     await rpc('getFeeForMessage', [
       Buffer.from(tx.message.serialize()).toString('base64'),
@@ -156,13 +218,14 @@ async function review(
     ])
   ).value
   const debit = available - report.after
+  const received = trade ? checkSwapResult(trade, report.tokensAfter, debit, fee) : undefined
   if (
     !Number.isSafeInteger(fee) ||
     fee <= 0 ||
     fee > 30000 ||
     !Number.isSafeInteger(debit) ||
-    debit < fee ||
-    debit > Number(amount ?? 0n) + 35000000 ||
+    (action !== 'Sell' && debit < fee) ||
+    debit > Number(trade?.input ?? 0n) + 35000000 ||
     debit >= available ||
     !Number.isSafeInteger(expiry)
   )
@@ -179,8 +242,8 @@ async function review(
     expiry,
     compute: report.compute,
     balance: available,
-    amount,
-    minimum,
+    trade,
+    received,
   }
 }
 export function poolLock(account: ReturnType<typeof acct>, mint: string) {
@@ -201,7 +264,14 @@ export function poolLock(account: ReturnType<typeof acct>, mint: string) {
     fullyLocked: pool.permanentLockLiquidity === pool.liquidity,
   }
 }
-async function simulate(wire: string, actor: string, t: Terms, action: Plan['action'], sigVerify: boolean) {
+async function simulate(
+  wire: string,
+  actor: string,
+  t: Terms,
+  action: Plan['action'],
+  sigVerify: boolean,
+  trade?: Trade,
+) {
   const amm = await d.deriveDammV2PoolAddress(DAMM_CONFIG, k.address(t.mint), WSOL)
   const { value: v } = await rpc('simulateTransaction', [
     wire,
@@ -209,7 +279,17 @@ async function simulate(wire: string, actor: string, t: Terms, action: Plan['act
       sigVerify,
       encoding: 'base64',
       commitment: 'confirmed',
-      accounts: { encoding: 'base64', addresses: [actor, t.config, t.pool, t.mint, amm] },
+      accounts: {
+        encoding: 'base64',
+        addresses: [
+          actor,
+          t.config,
+          t.pool,
+          t.mint,
+          amm,
+          ...(trade ? [tokenAccount(actor, t.mint), tokenAccount(actor, WSOL)] : []),
+        ],
+      },
     },
   ])
   if (v.err)
@@ -218,15 +298,31 @@ async function simulate(wire: string, actor: string, t: Terms, action: Plan['act
         JSON.stringify(v.err).slice(0, 130) +
         '. Check the test balance and curve state.',
     )
-  const [payer, cfg, pool, mint, graduated] = (v.accounts as StoredAccount[]).map(acct)
+  const [payer, cfg, pool, mint, graduated, holding, wrapped] = (v.accounts as StoredAccount[]).map(acct)
   if (!payer || !Number.isSafeInteger(payer.lamports) || !v.unitsConsumed)
     throw Error('Simulation did not return all account data.')
   const state = decodeLaunch(cfg, pool, mint, t, action === 'Launch')
-  if (action === 'Buy' && state.quote !== t.threshold)
+  if (trade) {
+    if (
+      (wrapped &&
+        (wrapped.lamports !== 0 ||
+          wrapped.data.length !== 0 ||
+          String(wrapped.owner) !== '11111111111111111111111111111111')) ||
+      !holding ||
+      state.migrated !== (trade.venue === 'DAMM v2')
+    )
+      throw Error('Unexpected post-trade state. Refresh the report.')
+    if (state.migrated) poolLock(graduated, t.mint)
+  }
+  if (trade?.fill && (state.quote < t.threshold || state.progress !== 2))
     throw Error('Simulated purchase did not fill the reserve.')
   if (action === 'Graduate' && (!state.migrated || !poolLock(graduated, t.mint).fullyLocked))
     throw Error('Migration did not create the expected pool.')
-  return { after: payer.lamports, compute: v.unitsConsumed as number }
+  return {
+    after: payer.lamports,
+    compute: v.unitsConsumed as number,
+    tokensAfter: trade ? tokens(holding, actor, t.mint) : 0n,
+  }
 }
 export async function prepare(spec: LaunchSpec, actor: string, mode: Scenario = modes[0]) {
   if (!rehearse(spec, mode).passed || mode !== modes[0])
@@ -244,7 +340,11 @@ export async function prepare(spec: LaunchSpec, actor: string, mode: Scenario = 
   return review('Launch', terms, hash, actor, ixs, [config, mint])
 }
 const sigOf = (tx: VersionedTransaction) => k.getBase58Decoder().decode(tx.signatures[0])
-export async function validateWallet(w: Wallet, plan: Plan, tx: VersionedTransaction) {
+export async function validateWallet(
+  w: Wallet,
+  plan: Pick<Plan, 'wire' | 'actor'>,
+  tx: VersionedTransaction,
+) {
   if (
     String(w.publicKey) !== plan.actor ||
     !Buffer.from(wireTx(plan.wire).message.serialize()).equals(Buffer.from(tx.message.serialize()))
@@ -279,6 +379,7 @@ export async function signSend(plan: Plan, w: Wallet, save: (sig: string) => voi
       throw Error('Review expired. Prepare again for a fresh blockhash.')
   }
   await fresh()
+  if (plan.trade) await recheckHoldings(plan)
   // Add the ephemeral mint/config or position signatures before wallet review.
   // Some wallets otherwise try to replace the fee or append instructions.
   const tx = wireTx(plan.wire)
@@ -301,10 +402,16 @@ export async function signSend(plan: Plan, w: Wallet, save: (sig: string) => voi
   const wire = encode(tx),
     sig = sigOf(tx)
   const now = await balance(plan.actor),
-    result = await simulate(wire, plan.actor, plan.terms, plan.action, true)
+    result = await simulate(wire, plan.actor, plan.terms, plan.action, true, plan.trade)
+  if (plan.trade) {
+    await recheckHoldings(plan)
+    const received = checkSwapResult(plan.trade, result.tokensAfter, now - result.after, plan.fee)
+    if (received !== plan.received) throw Error('The expected amount changed. Review a fresh quote.')
+  }
   if (now !== plan.balance || now - result.after !== plan.debit || String(w.publicKey) !== plan.actor)
     throw Error('Wallet balance or simulated debit changed. Please review again.')
   await cluster()
+  await fresh()
   save(sig)
   const answer = await rpc('sendTransaction', [
     wire,
@@ -389,7 +496,8 @@ export async function receipt(sig: string) {
 }
 export type Receipt = Awaited<ReturnType<typeof receipt>>
 export async function follow(sig: string, actor: string, action: 'Buy' | 'Graduate') {
-  const { terms, hash, current } = await receipt(sig)
+  const report = await receipt(sig)
+  const { terms, hash, current } = report
   const payer = k.createNoopSigner(walletAddress(actor)),
     pool = k.address(terms.pool)
   if (current.migrated) throw Error('This launch has already graduated.')
@@ -411,47 +519,49 @@ export async function follow(sig: string, actor: string, action: 'Buy' | 'Gradua
     )
   }
   if (current.quote >= terms.threshold) throw Error('Reserve reached. Refresh before graduation.')
-  // The SDK closes the native token account after buying. Never close an existing wallet account.
-  const associated = PublicKey.findProgramAddressSync(
-    [pk(actor).toBuffer(), pk(TOKEN).toBuffer(), pk(WSOL).toBuffer()],
-    pk('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL'),
-  )[0]
-  if ((await multiple([String(associated)])).accounts[0])
-    throw Error('Use a devnet test wallet without an existing wrapped SOL account.')
-  const amountIn = ((terms.threshold - current.quote) * 100n + 98n) / 99n + 2n
-  const virtualPool = await client.state.getPool(pool),
-    config = await client.state.getPoolConfig(k.address(terms.config))
-  if (!virtualPool || !config || virtualPool.poolState.quoteReserve !== current.quote)
-    throw Error('Reserve moved. Refresh the report.')
-  const swapMode = d.SwapMode.PartialFill,
-    swapBaseForQuote = false
-  const quote = client.pool.swapQuote2({
-    virtualPool,
-    config,
-    swapBaseForQuote,
-    amountIn,
-    slippageBps: 50,
-    currentPoint: BigInt(Math.floor(Date.now() / 1000)),
-    swapMode,
+  return planTrade(report, actor, {
+    side: 'Buy',
+    input: maxBuy(terms.threshold - current.quote),
+    fill: true,
   })
-  if (quote.minimumAmountOut <= 0n) throw Error('No positive minimum output.')
-  const buy = await client.pool.swap2({
-    owner: payer,
-    pool,
-    swapBaseForQuote,
-    swapMode,
-    amountIn,
-    minimumAmountOut: quote.minimumAmountOut,
-    referralTokenAccount: null,
-  })
-  return review(
-    action,
-    terms,
-    hash,
-    actor,
-    [...budget, ...buy.instructions.map(toWeb3)],
-    [],
-    amountIn,
-    quote.minimumAmountOut,
-  )
+}
+export function checkSwapResult(trade: Trade, after: bigint, debit: number, fee: number) {
+  const delta = after - trade.before
+  if (!Number.isSafeInteger(fee) || !Number.isSafeInteger(debit) || fee <= 0 || fee > 30000)
+    throw Error('Invalid simulated amounts.')
+  if (trade.side === 'Sell') {
+    if (delta !== -trade.input || BigInt(fee - debit) < trade.minimum)
+      throw Error('The sale did not meet the token input and minimum SOL output.')
+    return BigInt(fee - debit)
+  }
+  if (delta < trade.minimum || debit < fee || debit > Number(trade.input) + fee + 2500000)
+    throw Error('Check the token output and test SOL cost.')
+  return delta
+}
+export async function holdings(actor: string, mint: string) {
+  walletAddress(actor)
+  const {
+    accounts: [payer, token, wrapped],
+    slot,
+  } = await multiple([actor, tokenAccount(actor, mint), tokenAccount(actor, WSOL)])
+  const sol = payer?.lamports ?? 0
+  if (!Number.isSafeInteger(sol)) throw Error('Unable to read wallet balance.')
+  return { tokens: tokens(token, actor, mint), sol, wrapped: !!wrapped, slot }
+}
+async function recheckHoldings(plan: Plan) {
+  const h = await holdings(plan.actor, plan.terms.mint)
+  if (h.wrapped || h.tokens !== plan.trade?.before)
+    throw Error('Wallet holdings changed. Request a fresh quote.')
+}
+async function planTrade(report: Receipt, actor: string, order: Order) {
+  const { terms, hash } = report
+  const holdingsNow = await holdings(actor, terms.mint)
+  if (holdingsNow.wrapped) throw Error('Use a devnet test wallet without an existing wrapped SOL account.')
+  if (order.side === 'Buy' && order.input >= BigInt(holdingsNow.sol))
+    throw Error('Insufficient test SOL. Leave funds for fees and account deposits.')
+  const { trade, ixs } = await swapInstructions(report, actor, holdingsNow.tokens, order)
+  return review(order.side, terms, hash, actor, ixs, [], trade)
+}
+export async function prepareTrade(sig: string, actor: string, order: Order) {
+  return planTrade(await receipt(sig), actor, order)
 }

@@ -4,7 +4,7 @@ A darkroom for Solana development. Flick through seven photographs, compile a Ra
 
 ## What changed
 
-[MKI.Launch](https://mki-antt.network/#launch) is available on Solana devnet. Rehearse a token launch, simulate a guarded Meteora DBC creation and inspect the finalized DAMM v2 liquidity lock. The [launch guide](docs/launch.md) covers the eight profiles, public test transactions and proof scope.
+[MKI.Launch](https://mki-antt.network/#launch) is available on Solana devnet. Upload token artwork and social links, rehearse a guarded Meteora DBC launch and optionally review a creator purchase. The token page supports buys and sells on the curve and on DAMM v2 after graduation. The [launch guide](docs/launch.md) covers the eight profiles, public test transactions and proof scope.
 
 [Mainnet Pilot](docs/pilot.md) adds read-only mainnet SOL/USDC pricing and a separately deployed devnet guard. Set persistent limits, simulate spending, verify finalized swaps and inspect the [public API](https://mki-antt.network/api/pilot). Funded mainnet execution is locked pending review and independent custody.
 

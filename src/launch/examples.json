@@ -1,0 +1,44 @@
+{
+  "profile": {
+    "uri": "https://mki-antt.network/m/S1xaJEQVtEAE8AvujmDQxA-CSZuyHxLnrpH1bqB22Ig",
+    "record": "65BFjVhb7rQGmuDxogWHngiQgnB5ASch7mp8sMDxkGST",
+    "sig": "4Mt8AJ4FEPvSEaucrXYcQcv211htRAscWxF3cWUUJ8dMBtdq7vN2xz9RQD7kyEgL75sXz7yS2zGrrp6odA6MQLU7",
+    "slot": 538504296,
+    "mint": "39JfWUZgSWn13j9P6YWCB9Dp1fTAQyt5Z6j4zQHKFTo6",
+    "pool": "Go87pTpf2wxTBjdAeQMmhhzU9qZkaJvRH3jD7w3QDXB4"
+  },
+  "trading": {
+    "launch": {
+      "sig": "2nBGd3onjZKKHLJSXTeEJHpszqb1dukMKJ5jCLhxTKc7x5XU8xTzcxjp6KoM48WmH9peGg1H4MKS65P78sTjuK7c",
+      "slot": 538502901
+    },
+    "creator": {
+      "sig": "o3RGeGpgKee8WMtGnuUbQ5D69opVJ8bii4cYV82P8nAytq1Gy5m1Zc2NCE4rwfNjjSsKk3PsAQEuhuAkaZq1x3V",
+      "slot": 538502953
+    },
+    "buy": {
+      "sig": "2G62iC4bNoVcpvTtUmqaYfTScJnfunYgsCDC16pfqPq4gkof35GwQcupQcKQTRvpCrdSSsxiUA1Dj8SwVjP5hGYf",
+      "slot": 538503010
+    },
+    "sell": {
+      "sig": "3FYzUrUhtAsUNaSkdwVKzAQtBNqazvvBxYdEx2Vufzj532ydoxyGjMjdPfb97CtJtq56836wHw1TR4h5zfk2xMav",
+      "slot": 538503060
+    },
+    "fill": {
+      "sig": "2xcPHL4EacjFx3BVSj79EzEUExUAYHctNv35biVAXUmuq4msq9558whrEX1RALfjburhv24koDFMm4fEULdNvGVv",
+      "slot": 538503325
+    },
+    "graduate": {
+      "sig": "5xybjbj3qiXGQ9CQ83vxbV618ZUS97vR4LXfVFNbco94mk9LqZkBUyNxyg4odR3zJD2AszDPq5vLLGFvvUC3LbTk",
+      "slot": 538503357
+    },
+    "poolBuy": {
+      "sig": "sYkszsmeq6AR6x9uSfiJNgexWhLgEiJVngqtsNqfKYoF7jfuKfeQeAAeVnHNKY9Fnsa2hqaKvePbivXabqQHjKT",
+      "slot": 538503391
+    },
+    "poolSell": {
+      "sig": "kjXbua2X8gUwRzKouhMgXetkXr6PBPZLJhts9bwohpgKqi1oVdW2insMbQ59xpb5UGaZL8RxhTkXqTLbZV27KE7",
+      "slot": 538503425
+    }
+  }
+}

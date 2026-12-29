@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import {
   defaults,
+  rules,
   supplies,
   reserves,
   modes,
@@ -27,6 +28,7 @@ import {
 } from './policy.ts'
 import {
   prepare,
+  prepareTrade,
   readiness,
   receipt,
   signSend,
@@ -40,6 +42,12 @@ import {
 import { PROGRAM, walletAddress, shape } from './venue.ts'
 import build from './build.json'
 import flight from './flight.json'
+import { Trading, FirstBuy, savedBuy, remember } from './Trading.tsx'
+import { creatorInput, display, type Order } from './trades.ts'
+import { Artwork, ProfileUpload, TokenProfile } from './Artwork.tsx'
+import { blank, active, normalize, type Details } from './profile.ts'
+import { pack } from './record.ts'
+import demos from './examples.json'
 import './launch.css'
 
 const fmt = (n: number | bigint) => n.toLocaleString('en-US')
@@ -194,6 +202,23 @@ export default function Launch({ route }: { route: string }) {
     [mode, setMode] = useState<Scenario>(modes[0]),
     [provider, setProvider] = useState<Wallet>(),
     [owner, setOwner] = useState('')
+  const [details, setDetails] = useState({ ...blank })
+  const [uploadBusy, busy] = useState(false)
+  const withProfile = active(details)
+  const profile = { ...details, name: spec.name, symbol: spec.symbol }
+  const changeProfile = (v: Partial<Details>) => {
+    reset()
+    change({ ...spec, uri: '' })
+    setDetails({ ...details, ...v })
+  }
+  const [first, setFirst] = useState('')
+  const [queued, queue] = useState<{ sig: string; owner: string; amount: string }>()
+  const skip = () => {
+    const skipIntent = { sig, owner, amount: '' }
+    remember(skipIntent)
+    queue(skipIntent)
+  }
+  const intent = queued?.sig === sig && queued.owner === owner ? queued.amount : savedBuy(sig, owner)
   const [status, setStatus] = useState<'Checking' | 'Verified' | 'Unavailable'>('Checking')
   const [task, setTask] = useState(''),
     [error, setError] = useState(''),
@@ -209,14 +234,22 @@ export default function Launch({ route }: { route: string }) {
   const invalid = (() => {
     try {
       validate(spec)
+      if (withProfile) pack(profile)
+      creatorInput(first, rules(spec).threshold)
       if (spec.partner) walletAddress(spec.partner)
       return ''
     } catch (e) {
       return (e as Error).message
     }
   })()
-  const blocked = !!task,
-    canPrepare = !blocked && !!owner && status === 'Verified' && !invalid && mode === modes[0]
+  const blocked = !!task || uploadBusy,
+    canPrepare =
+      !blocked &&
+      (!withProfile || !!spec.uri) &&
+      !!owner &&
+      status === 'Verified' &&
+      !invalid &&
+      mode === modes[0]
   const run = async (label: string, fn: () => Promise<void>) => {
     if (running.current) return
     running.current = true
@@ -240,7 +273,11 @@ export default function Launch({ route }: { route: string }) {
   }
   const update = (fields: Partial<LaunchSpec>) => {
     reset()
-    change({ ...spec, ...fields })
+    change({
+      ...spec,
+      ...fields,
+      ...(withProfile && ('name' in fields || 'symbol' in fields) ? { uri: '' } : {}),
+    })
   }
   const check = async () => {
     setStatus('Checking')
@@ -312,11 +349,16 @@ export default function Launch({ route }: { route: string }) {
       setProvider(p)
       setOwner(address)
     })
-  const start = (action: Plan['action']) =>
+  const start = (action: 'Launch' | 'Buy' | 'Graduate' | Order) =>
     run('Simulating on devnet', async () => {
       if (!owner || String(provider?.publicKey) !== owner) throw Error('Connect the selected wallet first.')
       setAgree(false)
-      const next = action === 'Launch' ? await prepare(spec, owner, mode) : await follow(sig, owner, action)
+      const next =
+        typeof action === 'object'
+          ? await prepareTrade(sig, owner, action)
+          : action === 'Launch'
+            ? await prepare(spec, owner, mode)
+            : await follow(sig, owner, action)
       if (location.hash === route) setPlan(next)
     })
   const send = () =>
@@ -327,6 +369,9 @@ export default function Launch({ route }: { route: string }) {
         const submitted = await signSend(plan, provider, (s) => {
           setSent(s)
           if (action === 'Launch') {
+            const nextIntent = { sig: s, owner, amount: first }
+            remember(nextIntent)
+            queue(nextIntent)
             setLast(s)
             try {
               localStorage.setItem('mki.launch.last', s)
@@ -340,6 +385,7 @@ export default function Launch({ route }: { route: string }) {
         if (action === 'Launch') {
           location.hash = 'launch/' + submitted
         } else {
+          if (plan.trade?.creatorBuy) skip()
           await inspect(sig)
           setNotice(action + ' finalized at slot ' + fmt(slot) + '.')
         }
@@ -365,6 +411,8 @@ export default function Launch({ route }: { route: string }) {
         network: 'solana-devnet',
         status: 'Draft · no transaction',
         spec,
+        profile: withProfile ? normalize(profile) : undefined,
+        creatorBuyLamports: creatorInput(first, rules(spec).threshold),
         curve: shape(spec),
         model: modes.map((x) => rehearse(spec, x)),
         build,
@@ -462,6 +510,7 @@ export default function Launch({ route }: { route: string }) {
                 </div>
                 {t && c && report ? (
                   <>
+                    <TokenProfile key={t.mint} name={t.name} symbol={t.symbol} uri={t.uri} />
                     <div className="ml-result">
                       <b>
                         {c.migrated
@@ -525,74 +574,103 @@ export default function Launch({ route }: { route: string }) {
                   ← Configure another launch
                 </a>
               </section>
-              <section className="ml-card">
-                <div className="ml-title">
-                  <h2>On-chain record</h2>
-                </div>
-                {t && report && (
-                  <>
-                    <Row label="Launch slot">{fmt(report.launchSlot)}</Row>
-                    <Row label="Creator">
-                      <Link id={t.creator} />
-                    </Row>
-                    <Row label="Partner">
-                      <Link id={t.partner} />
-                    </Row>
-                    <Row label="Mint">
-                      <Link id={t.mint} />
-                    </Row>
-                    <Row label="Configuration">
-                      <Link id={t.config} />
-                    </Row>
-                    <Row label="DBC pool">
-                      <Link id={t.pool} />
-                    </Row>
-                    {report.amm && (
-                      <Row label="DAMM v2 pool">
-                        <Link id={report.amm} />
-                      </Row>
-                    )}
-                    {flight.launch === sig && flight.buy && (
-                      <Row label="Reserve purchase">
-                        <Link id={flight.buy} tx />
-                      </Row>
-                    )}
-                    {flight.launch === sig && flight.migration && (
-                      <Row label="Graduation">
-                        <Link id={flight.migration} tx />
-                      </Row>
-                    )}
-                    <p>Specification SHA-256</p>
-                    <code>{report.hash}</code>
-                  </>
+              <div className="ml-stack">
+                {report && t && (
+                  <Trading
+                    key={sig + owner}
+                    report={report}
+                    owner={owner}
+                    request={(o) => start(o)}
+                    intent={intent}
+                    skip={skip}
+                    locked={blocked || !!plan || status !== 'Verified'}
+                  />
                 )}
-                <p>Launch transaction</p>
-                <code>
-                  {/^[1-9A-HJ-NP-Za-km-z]{80,90}$/.test(sig) ? (
-                    <Link id={sig} tx full />
-                  ) : (
-                    'Invalid signature'
-                  )}
-                </code>
-                {report && (
-                  <div className="ml-links">
-                    <button
-                      disabled={blocked}
-                      onClick={() =>
-                        run('Copying', async () => {
-                          await navigator.clipboard.writeText(location.href)
-                          setNotice('Report link copied.')
-                        })
-                      }
-                    >
-                      <Copy size={15} /> Copy report link
-                    </button>
-                    <button onClick={() => download(report, 'MKI-' + t?.symbol + '-report')}>
-                      <Download size={15} /> Report JSON
-                    </button>
+                <section className="ml-card">
+                  <div className="ml-title">
+                    <h2>On-chain record</h2>
                   </div>
-                )}
-              </section>
+                  {t && report && (
+                    <>
+                      <Row label="Launch slot">{fmt(report.launchSlot)}</Row>
+                      <Row label="Creator">
+                        <Link id={t.creator} />
+                      </Row>
+                      <Row label="Partner">
+                        <Link id={t.partner} />
+                      </Row>
+                      <Row label="Mint">
+                        <Link id={t.mint} />
+                      </Row>
+                      <Row label="Configuration">
+                        <Link id={t.config} />
+                      </Row>
+                      <Row label="DBC pool">
+                        <Link id={t.pool} />
+                      </Row>
+                      {report.amm && (
+                        <Row label="DAMM v2 pool">
+                          <Link id={report.amm} />
+                        </Row>
+                      )}
+                      {flight.launch === sig && flight.buy && (
+                        <Row label="Reserve purchase">
+                          <Link id={flight.buy} tx />
+                        </Row>
+                      )}
+                      {flight.launch === sig && flight.migration && (
+                        <Row label="Graduation">
+                          <Link id={flight.migration} tx />
+                        </Row>
+                      )}
+                      {sig === demos.trading.launch.sig &&
+                        (
+                          [
+                            ['Creator buy', demos.trading.creator],
+                            ['Curve buy', demos.trading.buy],
+                            ['Curve sale', demos.trading.sell],
+                            ['Reserve purchase', demos.trading.fill],
+                            ['Graduation', demos.trading.graduate],
+                            ['Pool buy', demos.trading.poolBuy],
+                            ['Pool sale', demos.trading.poolSell],
+                          ] as const
+                        ).map(([label, tx]) => (
+                          <Row label={label} key={tx.sig}>
+                            <Link id={tx.sig} tx />
+                          </Row>
+                        ))}
+                      <p>Specification SHA-256</p>
+                      <code>{report.hash}</code>
+                    </>
+                  )}
+                  <p>Launch transaction</p>
+                  <code>
+                    {/^[1-9A-HJ-NP-Za-km-z]{80,90}$/.test(sig) ? (
+                      <Link id={sig} tx full />
+                    ) : (
+                      'Invalid signature'
+                    )}
+                  </code>
+                  {report && (
+                    <div className="ml-links">
+                      <button
+                        disabled={blocked}
+                        onClick={() =>
+                          run('Copying', async () => {
+                            await navigator.clipboard.writeText(location.href)
+                            setNotice('Report link copied.')
+                          })
+                        }
+                      >
+                        <Copy size={15} /> Copy report link
+                      </button>
+                      <button onClick={() => download(report, 'MKI-' + t?.symbol + '-report')}>
+                        <Download size={15} /> Report JSON
+                      </button>
+                    </div>
+                  )}
+                </section>
+              </div>
             </div>
           ) : (
             <div className="ml-grid">
@@ -665,13 +743,30 @@ export default function Launch({ route }: { route: string }) {
                       onChange={(e) => update({ partner: e.target.value.trim() })}
                     />
                   </label>
+                  <Artwork
+                    value={details}
+                    change={changeProfile}
+                    processing={busy}
+                    lock={blocked || !!plan}
+                    alert={setError}
+                    external={!!spec.uri && !withProfile}
+                    reset={() => changeProfile({ ...blank })}
+                  />
+                  <FirstBuy
+                    value={first}
+                    onChange={(v) => {
+                      reset()
+                      setFirst(v)
+                    }}
+                  />
                   <details>
                     <summary>Metadata &amp; curve settings</summary>
                     <label>
-                      Metadata URL · optional
+                      Custom metadata URL · optional
                       <input
                         type="url"
-                        maxLength={64}
+                        maxLength={70}
+                        disabled={withProfile}
                         placeholder="https://…"
                         autoComplete="off"
                         value={spec.uri}
@@ -679,8 +774,8 @@ export default function Launch({ route }: { route: string }) {
                       />
                     </label>
                     <p>
-                      The optional public URL is stored on-chain. Its contents may change. The guard checks
-                      the mint and fee terms only.
+                      Use an external HTTPS JSON link instead of the built-in profile. External content can
+                      change after launch.
                     </p>
                     <Row label="SPL decimals">6</Row>
                     <Row label="Curve fee / pool fee">1% / 1%</Row>
@@ -689,6 +784,18 @@ export default function Launch({ route }: { route: string }) {
                     <Row label="Mint / freeze authority">None</Row>
                   </details>
                 </fieldset>
+                {withProfile && !plan && (
+                  <ProfileUpload
+                    owner={owner}
+                    wallet={provider}
+                    profile={invalid ? profile : normalize(profile)}
+                    uri={spec.uri}
+                    done={(uri) => update({ uri })}
+                    invalid={!!invalid || status !== 'Verified' || mode !== modes[0]}
+                    locked={blocked}
+                    working={busy}
+                  />
+                )}
                 {invalid && (
                   <p role="alert" className="ml-error">
                     {invalid}
@@ -702,7 +809,11 @@ export default function Launch({ route }: { route: string }) {
                 {!plan && (
                   <button className="ml-primary" onClick={() => start('Launch')} disabled={!canPrepare}>
                     <Play size={16} />
-                    {mode !== modes[0] ? 'Failed scenario · launch blocked' : 'Simulate devnet launch'}
+                    {mode !== modes[0]
+                      ? 'Failed scenario · launch blocked'
+                      : withProfile && !spec.uri
+                        ? 'Upload profile before launch'
+                        : 'Simulate devnet launch'}
                   </button>
                 )}
                 <button className="ml-save" disabled={!!invalid} onClick={downloadSpec}>
@@ -751,8 +862,15 @@ export default function Launch({ route }: { route: string }) {
                 <p>
                   {plan.action === 'Launch'
                     ? 'Creates the mint, curve and config in one guarded transaction.'
-                    : plan.action === 'Buy'
-                      ? 'Buys the remaining curve allocation using test SOL with a 0.5% slippage limit.'
+                    : plan.trade
+                      ? (plan.trade.creatorBuy
+                          ? 'Your token is already live on devnet. This is a separate purchase and does not guarantee first position. '
+                          : plan.trade.fill
+                            ? 'Fills the remaining curve reserve. '
+                            : '') +
+                        'Swap on ' +
+                        plan.trade.venue +
+                        ' with a 0.5% slippage limit.'
                       : 'Moves the completed curve into a DAMM v2 pool. The creator position will be permanently locked.'}
                 </p>
                 <Row label="Token">
@@ -767,17 +885,38 @@ export default function Launch({ route }: { route: string }) {
                     </Row>
                     <Row label="Permanent lock">100%</Row>
                     <Row label="Metadata URL">{plan.terms.uri || 'Empty'}</Row>
+                    {first && <Row label="Optional purchase">{first} devnet SOL · separate approval</Row>}
                   </>
                 )}
                 <Row label="Payer">{plan.actor}</Row>
                 <Row label="Partner">{plan.terms.partner}</Row>
                 <Row label="Mint">{plan.terms.mint}</Row>
                 <Row label="Curve">{plan.terms.pool}</Row>
-                {plan.amount && <Row label="Maximum swap input">{sol(plan.amount)} SOL</Row>}
-                {plan.minimum && <Row label="Minimum raw units">{fmt(plan.minimum)}</Row>}
+                {plan.trade && (
+                  <>
+                    <Row label="Swap pool">{plan.trade.pool}</Row>
+                    <Row label={plan.trade.fill ? 'Maximum input' : 'You pay'}>
+                      {plan.action === 'Buy'
+                        ? display(plan.trade.input, 9) + ' SOL'
+                        : display(plan.trade.input, 6) + ' ' + plan.terms.symbol}
+                    </Row>
+                    <Row label="Simulated output">
+                      {plan.action === 'Buy'
+                        ? display(plan.received!, 6) + ' ' + plan.terms.symbol
+                        : display(plan.received!, 9) + ' SOL'}
+                    </Row>
+                    <Row label="Minimum output">
+                      {plan.action === 'Buy'
+                        ? display(plan.trade.minimum, 6) + ' ' + plan.terms.symbol
+                        : display(plan.trade.minimum, 9) + ' SOL'}
+                    </Row>
+                  </>
+                )}
                 <Row label="Compute">{fmt(plan.compute)} CU</Row>
                 <Row label="Network fee">{amounts(plan.fee)}</Row>
-                <Row label="Simulated debit incl. fee">{amounts(plan.debit)}</Row>
+                <Row label={plan.debit < 0 ? 'Net SOL received after fee' : 'Simulated debit incl. fee'}>
+                  {amounts(Math.abs(plan.debit))}
+                </Row>
                 <p>Specification SHA-256</p>
                 <code>{plan.hash}</code>
                 <label className="ml-accept">
@@ -787,7 +926,8 @@ export default function Launch({ route }: { route: string }) {
                     checked={agree}
                     onChange={(e) => setAgree(e.target.checked)}
                   />
-                  I reviewed the addresses, rules and test SOL debit. Send to devnet after I sign.
+                  I reviewed the addresses, amounts and test SOL balance change. Send to devnet after I
+                  sign.
                 </label>
                 <div className="ml-actions">
                   <button disabled={blocked} onClick={reset}>
@@ -831,6 +971,12 @@ export default function Launch({ route }: { route: string }) {
                     See the test launch ↗
                   </button>
                 )}
+                <button disabled={blocked} onClick={() => switchReport(demos.profile.sig)}>
+                  Artwork demo ↗
+                </button>
+                <button disabled={blocked} onClick={() => switchReport(demos.trading.launch.sig)}>
+                  Trading demo ↗
+                </button>
                 {last && (
                   <button disabled={blocked} onClick={() => switchReport(last)}>
                     Check my last launch ↗

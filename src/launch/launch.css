@@ -746,3 +746,304 @@
   max-width: 100%;
   word-break: break-all;
 }
+.ml-stack {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.ml-profile,
+.ml-first {
+  margin-top: 18px;
+  border-top: 1px solid var(--line);
+  padding-top: 17px;
+}
+.ml-profile-title,
+.ml-profile-data,
+.ml-funds,
+.ml-drop,
+.ml-publish span,
+.ml-funds > div,
+.ml-trade-mode,
+.ml-quick,
+.ml-publish > b {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+}
+.ml-profile-title,
+.ml-publish span {
+  justify-content: space-between;
+}
+.ml-profile-title b {
+  font: 400 29px/1 var(--p);
+}
+.ml-profile-title small,
+.ml-funds small {
+  color: var(--dim);
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  font-size: 11px;
+}
+.ml .ml-profile [hidden] {
+  display: none;
+}
+.ml-drop {
+  border: 1px dashed #686968;
+  border-radius: 6px;
+  background: #0d0f11;
+  margin: 14px 0;
+  padding: 8px;
+}
+.ml-drop.over,
+.ml-drop:focus-within,
+.ml-drop:hover {
+  background: #241911;
+  border-color: var(--orange);
+}
+.ml .ml-drop button {
+  background: none;
+  border: 0;
+  text-align: left;
+  padding: 8px;
+  color: var(--orange);
+}
+.ml .ml-drop .ml-drop-pick {
+  flex: 1;
+  justify-content: flex-start;
+  gap: 15px;
+}
+.ml .ml-drop-pick svg {
+  flex-shrink: 0;
+}
+.ml .ml-drop-pick img,
+.ml-public-profile img {
+  width: 76px;
+  height: 76px;
+  object-fit: contain;
+  border-radius: 5px;
+  flex-shrink: 0;
+}
+.ml .ml-drop-pick b,
+.ml .ml-drop-pick small {
+  display: block;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.ml .ml-drop-pick small {
+  color: var(--dim);
+  font-size: 12px;
+}
+.ml-profile textarea {
+  display: block;
+  margin-top: 7px;
+  width: 100%;
+  min-height: 70px;
+  resize: vertical;
+  background: #0d0f11;
+  border: 1px solid #424549;
+  color: var(--paper);
+  font: inherit;
+  font-size: 14px;
+  padding: 11px 14px;
+  border-radius: 4px;
+}
+.ml-profile textarea:focus {
+  outline: 2px solid var(--orange);
+}
+.ml-profile > label {
+  margin-top: 13px;
+}
+.ml .ml-profile .ml-pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-bottom: 0;
+}
+.ml .ml-clear {
+  background: transparent;
+  padding: 6px 0;
+  color: var(--dim);
+  border: none;
+  min-height: 32px;
+  font-size: 12px;
+  margin-top: 6px;
+}
+.ml .ml-first {
+  position: relative;
+}
+.ml-first > span {
+  position: absolute;
+  right: 13px;
+  top: 58px;
+  color: var(--dim);
+  font-size: 12px;
+}
+.ml .ml-first input {
+  padding-right: 101px;
+}
+.ml-publish,
+.ml-first-prompt {
+  background: #0e211b;
+  border: 1px solid #24503e;
+  padding: 15px;
+  border-radius: 5px;
+  margin: 15px 0;
+}
+.ml-publish b,
+.ml-publish a,
+.ml-first-prompt b {
+  color: var(--sea);
+}
+.ml .ml-publish button:not(.ml-clear) {
+  border: 1px solid #569a7e;
+  background: #122f24;
+  color: var(--sea);
+  font-size: 13px;
+  min-width: 100%;
+}
+.ml-publish a {
+  font-size: 13px;
+  margin-top: 8px;
+}
+.ml-publish span {
+  font-size: 12px;
+  margin: 6px 0;
+}
+.ml .ml-public-review details {
+  border-color: #375144;
+}
+.ml .ml-public-review code {
+  display: block;
+}
+.ml-public-profile {
+  margin-top: 12px;
+  padding: 4px 0;
+}
+.ml-public-profile > a {
+  font-size: 12px;
+  margin: 8px 0;
+}
+.ml-public-profile .ml-links {
+  gap: 12px;
+  margin: 0;
+  flex-wrap: wrap;
+}
+.ml-public-profile p {
+  white-space: pre-wrap;
+  font-size: 13px;
+}
+.ml .ml-trade-mode,
+.ml .ml-funds,
+.ml .ml-quick {
+  margin: 14px 0;
+}
+.ml .ml-trade-mode button,
+.ml .ml-quick button {
+  flex: 1;
+}
+.ml .ml-trade-mode button[aria-pressed='true'] {
+  border-color: var(--sea);
+  color: var(--sea);
+  background: #102920;
+}
+.ml .ml-trade-mode button:last-child[aria-pressed='true'] {
+  border-color: var(--orange);
+  color: #ff9a64;
+  background: #281b12;
+}
+.ml .ml-funds {
+  border-block: 1px solid var(--line);
+  padding: 12px 0;
+  justify-content: space-between;
+}
+.ml .ml-funds > div {
+  align-items: flex-start;
+  gap: 5px;
+  flex-direction: column;
+  flex: 1;
+}
+.ml-funds b {
+  font-weight: 500;
+  font-size: 15px;
+}
+.ml .ml-funds button {
+  padding: 7px;
+  min-height: 34px;
+}
+.ml .ml-quick button {
+  min-height: 34px;
+  padding: 6px;
+  font-size: 12px;
+}
+.ml .ml-trading .ml-caption {
+  font-size: 12px;
+  margin-bottom: 0;
+}
+.ml .ml-first-prompt .ml-actions {
+  margin: 8px 0 0;
+  flex-wrap: wrap;
+}
+.ml .ml-first-prompt button.ml-primary {
+  width: auto;
+  flex: 1;
+  min-height: 42px;
+}
+.ml .ml-hero + * {
+  min-width: 0;
+}
+@media (min-width: 851px) {
+  .ml-grid:not(.ml-record) > div:last-child {
+    position: sticky;
+    top: 16px;
+  }
+}
+@media (max-width: 580px) {
+  .ml .ml-profile textarea,
+  .ml .ml-profile input,
+  .ml .ml-trading input {
+    font-size: 16px;
+  }
+  .ml .ml-trading h2 {
+    font-size: 30px;
+  }
+  .ml .ml-trading .ml-title,
+  .ml .ml-trading .ml-funds {
+    flex-wrap: wrap;
+  }
+  .ml .ml-trading .ml-quick {
+    gap: 6px;
+  }
+  .ml .ml-profile-data {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .ml .ml-public-profile img {
+    width: 90px;
+    height: 90px;
+  }
+  .ml .ml-quick button {
+    font-size: 11px;
+  }
+  .ml .ml-funds small {
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+  .ml-drop {
+    padding: 5px;
+    gap: 0;
+  }
+  .ml .ml-drop .ml-drop-pick {
+    gap: 9px;
+  }
+  .ml .ml-drop-pick img {
+    height: 60px;
+    width: 60px;
+  }
+  .ml .ml-funds b {
+    font-size: 13px;
+  }
+}
+@media (max-width: 440px) {
+  .ml .ml-profile .ml-pair {
+    grid-template-columns: 1fr;
+  }
+}
