@@ -1,27 +1,29 @@
 import { useEffect, useState } from 'react'
 import { ArrowDownUp, RefreshCw } from 'lucide-react'
-import { holdings, type Receipt } from './client.ts'
+import { useLaunch } from './context.ts'
+import { type Receipt } from './client.ts'
 import { raw, display, creatorInput, type Order } from './trades.ts'
 
 type Intent = { sig: string; owner: string; amount: string }
-const store = 'mki.launch.creator.'
-export function remember(intent: Intent) {
+const store = (main: boolean) => (main ? 'mki.launch.mainnet.creator.' : 'mki.launch.creator.')
+export function remember(intent: Intent, main = false) {
   try {
-    if (intent.amount) sessionStorage.setItem(store + intent.sig, JSON.stringify(intent))
-    else sessionStorage.removeItem(store + intent.sig)
+    if (intent.amount) sessionStorage.setItem(store(main) + intent.sig, JSON.stringify(intent))
+    else sessionStorage.removeItem(store(main) + intent.sig)
   } catch {
     /* In-memory intent still works. */
   }
 }
-export function savedBuy(sig: string, owner: string) {
+export function savedBuy(sig: string, owner: string, main = false) {
   try {
-    const json = JSON.parse(sessionStorage.getItem(store + sig) || 'null')
+    const json = JSON.parse(sessionStorage.getItem(store(main) + sig) || 'null')
     return json?.owner === owner && json.sig === sig && typeof json.amount === 'string' ? json.amount : ''
   } catch {
     return ''
   }
 }
 export function FirstBuy({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const network = useLaunch().chain.name
   return (
     <div className="ml-first">
       <label>
@@ -35,7 +37,7 @@ export function FirstBuy({ value, onChange }: { value: string; onChange: (v: str
           onChange={(e) => onChange(e.target.value.trim())}
         />
       </label>
-      <span>devnet SOL</span>
+      <span>{network} SOL</span>
       <p>
         Leave blank to skip. Review and sign this purchase separately after creation. Other buyers may trade
         first.
@@ -58,6 +60,10 @@ export function Trading({
   intent: string
   skip: () => void
 }) {
+  const {
+    holdings,
+    chain: { name: network },
+  } = useLaunch()
   const { terms: t, current: c } = r
   const complete = !c.migrated && c.quote >= t.threshold
   const creator = !!owner && owner === t.creator
@@ -95,7 +101,7 @@ export function Trading({
   }
   if (!buy && account && amount > account.tokens) invalid = 'Insufficient token balance.'
   if (buy && account && amount > 0n && amount >= BigInt(account.sol))
-    invalid = 'Leave enough devnet SOL for fees.'
+    invalid = 'Leave enough ' + network + ' SOL for fees.'
   if (creator && intent && !c.migrated && c.quote === 0n)
     try {
       first = creatorInput(intent, t.threshold)
@@ -131,7 +137,7 @@ export function Trading({
           </button>
         </div>
       ) : (
-        <p>Connect a devnet wallet to see your balances and review a trade.</p>
+        <p>Connect a {network} wallet to see your balances and review a trade.</p>
       )}
       {message && (
         <p role="alert" className="ml-error">
@@ -140,7 +146,7 @@ export function Trading({
       )}
       {account?.wrapped && (
         <p role="alert" className="ml-error">
-          This wallet has a wrapped SOL account. Use a different devnet wallet so your existing account
+          This wallet has a wrapped SOL account. Use a different {network} wallet so your existing account
           stays open.
         </p>
       )}
@@ -151,7 +157,9 @@ export function Trading({
             {first
               ? 'You set aside ' +
                 display(first, 9) +
-                ' devnet SOL. Your launch is finalized. This purchase needs its own signature.'
+                ' ' +
+                network +
+                ' SOL. Your launch is finalized. This purchase needs its own signature.'
               : 'The pool has moved. You can review a new trade below.'}
           </p>
           <div className="ml-actions">
@@ -187,7 +195,7 @@ export function Trading({
         ))}
       </div>
       <label>
-        {buy ? 'Spend devnet SOL' : 'Sell ' + t.symbol}
+        {buy ? 'Spend ' + network + ' SOL' : 'Sell ' + t.symbol}
         <input
           value={value}
           inputMode="decimal"

@@ -1,0 +1,25 @@
+{
+  "genesis": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "program": "84te49XdKiHeodE6pPDyBd3hTDwPjvZ5GBSDfEpNuf9M",
+  "data": "JufLTS7RZhtCqEJN5sMyN8mcYRqe1sHWcDFkkSirnpk",
+  "buffer": "4C842t7driWZjBmmqY6UEq1AcTQ6ZHLeXqUvERJW6trV",
+  "programSeed": "MKIL-eea8a7542ef6e7a540e08-app",
+  "bufferSeed": "MKIL-eea8a7542ef6e7a540e08-buf",
+  "loader": "BPFLoaderUpgradeab1e11111111111111111111111",
+  "vault": "DBLGyG37ivGXqkFNK9usU5Joz2vedxAMCoja9xhwujxX",
+  "multisig": "2Mw5t7L3PPQui9aj3pRrZb5mCNQGmuVto5rYotS7LZc8",
+  "multiHash": "3e2428ae8a3e1998a5e69750fe29f11fac14485234079484d0f257f733316fbd",
+  "squads": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+  "operators": [
+    "AWirvGYNbpP1na15RvPGfBfKY25HHyC9du27uWab1fqe",
+    "EDVCnvQmdFkAoYiCiVDaL7sJ7YwJCy3atKME245KGksv",
+    "DFQhcwJyzHDR2wkc6BhANAV8d6yp5VckmSD6cpMBKY15"
+  ],
+  "venueSlots": {
+    "dbc": 457502600,
+    "damm": 484841442,
+    "meta": 380725176,
+    "record": 356854496
+  },
+  "feeConfigHash": "56d526bd28a68a2096dc195200f3e43e1a972c4973b05f4ec2daf16772517ebc"
+}

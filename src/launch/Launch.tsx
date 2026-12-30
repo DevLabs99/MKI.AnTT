@@ -26,21 +26,12 @@ import {
   type Scenario,
   type LaunchSpec,
 } from './policy.ts'
-import {
-  prepare,
-  prepareTrade,
-  readiness,
-  receipt,
-  signSend,
-  waitFinal,
-  follow,
-  explorer,
-  type Plan,
-  type Receipt,
-  type Wallet,
-} from './client.ts'
-import { PROGRAM, walletAddress, shape } from './venue.ts'
-import build from './build.json'
+import { devnet, mainnet, type Plan, type Receipt, type Wallet } from './client.ts'
+import { LaunchScope, useLaunch } from './context.ts'
+import { deploymentRoute, routeNetwork } from './networks.ts'
+import Deploy from './Deploy.tsx'
+import { walletAddress, shape } from './venue.ts'
+import build from './build.json' with { type: 'json' }
 import flight from './flight.json'
 import { Trading, FirstBuy, savedBuy, remember } from './Trading.tsx'
 import { creatorInput, display, type Order } from './trades.ts'
@@ -63,6 +54,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 function Link({ id, tx = false, full = false }: { id: string; tx?: boolean; full?: boolean }) {
+  const { explorer } = useLaunch()
   return (
     <a target="_blank" rel="noreferrer" href={explorer(id, tx)}>
       {full ? id : short(id)} <ExternalLink size={13} />
@@ -78,9 +70,9 @@ function download(data: unknown, name: string) {
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 5000)
 }
-function stored() {
+function stored(key: string) {
   try {
-    return localStorage.getItem('mki.launch.last') || ''
+    return localStorage.getItem(key) || ''
   } catch {
     return ''
   }
@@ -155,6 +147,7 @@ function Rehearsal({
   )
 }
 function Verification({ verified }: { verified: boolean }) {
+  const { chain } = useLaunch()
   return (
     <details className="ml-card ml-details">
       <summary>
@@ -166,8 +159,8 @@ function Verification({ verified }: { verified: boolean }) {
         value.
       </p>
       <p>
-        LiteSVM tests the eight templates against captured devnet programs. The browser model above is
-        illustrative. Wallet review separately simulates your exact transaction on devnet.
+        LiteSVM tests the eight templates against captured {chain.name} programs. The browser model above is
+        illustrative. Wallet review separately simulates your exact transaction on {chain.name}.
       </p>
       <p>
         The Rust guard checks the resulting SPL mint, DBC accounts, fee recipient, share, curve parameters
@@ -175,7 +168,7 @@ function Verification({ verified }: { verified: boolean }) {
         directly to Meteora.
       </p>
       <Row label="Guard">
-        <Link id={PROGRAM} />
+        <Link id={chain.program} />
       </Row>
       <Row label="Deployed code">{verified ? 'Matches build' : 'Awaiting chain check'}</Row>
       <p>Guard SHA-256</p>
@@ -197,7 +190,20 @@ function Verification({ verified }: { verified: boolean }) {
   )
 }
 export default function Launch({ route }: { route: string }) {
-  const sig = route.startsWith('#launch/') ? route.slice(8) : ''
+  const network = routeNetwork(route)
+  if (route === deploymentRoute) return <Deploy />
+  return (
+    <LaunchScope.Provider value={network === 'mainnet' ? mainnet : devnet}>
+      <LaunchScreen key={network} route={route} />
+    </LaunchScope.Provider>
+  )
+}
+function LaunchScreen({ route }: { route: string }) {
+  const { chain, main, prepare, prepareTrade, readiness, receipt, signSend, waitFinal, follow } =
+    useLaunch()
+  const { route: base, label, name: network } = chain
+  const lastKey = main ? 'mki.launch.mainnet.last' : 'mki.launch.last'
+  const sig = route.startsWith(base + '/') ? route.slice(base.length + 1) : ''
   const [spec, change] = useState({ ...defaults }),
     [mode, setMode] = useState<Scenario>(modes[0]),
     [provider, setProvider] = useState<Wallet>(),
@@ -215,10 +221,10 @@ export default function Launch({ route }: { route: string }) {
   const [queued, queue] = useState<{ sig: string; owner: string; amount: string }>()
   const skip = () => {
     const skipIntent = { sig, owner, amount: '' }
-    remember(skipIntent)
+    remember(skipIntent, main)
     queue(skipIntent)
   }
-  const intent = queued?.sig === sig && queued.owner === owner ? queued.amount : savedBuy(sig, owner)
+  const intent = queued?.sig === sig && queued.owner === owner ? queued.amount : savedBuy(sig, owner, main)
   const [status, setStatus] = useState<'Checking' | 'Verified' | 'Unavailable'>('Checking')
   const [task, setTask] = useState(''),
     [error, setError] = useState(''),
@@ -227,7 +233,7 @@ export default function Launch({ route }: { route: string }) {
     [agree, setAgree] = useState(false),
     [report, show] = useState<Receipt>()
   const [lookup, setLookup] = useState(''),
-    [last, setLast] = useState(stored),
+    [last, setLast] = useState(() => stored(lastKey)),
     [sent, setSent] = useState('')
   const running = useRef(false),
     reviewPane = useRef<HTMLDivElement>(null)
@@ -293,7 +299,7 @@ export default function Launch({ route }: { route: string }) {
     setStatus('Checking')
     try {
       const result = await receipt(id)
-      if (location.hash === '#launch/' + id) {
+      if (location.hash === base + '/' + id) {
         show(result)
         setStatus('Verified')
       }
@@ -304,7 +310,7 @@ export default function Launch({ route }: { route: string }) {
   }
   useEffect(() => {
     const oldTitle = document.title
-    document.title = '[MKI.Launch] · Solana devnet'
+    document.title = '[MKI.Launch] · Solana ' + network
     let cancelled = false
     reset()
     show(undefined)
@@ -319,7 +325,9 @@ export default function Launch({ route }: { route: string }) {
       }
       reset()
       show(undefined)
-      void run(sig ? 'Reading finalized launch' : 'Checking devnet', () => (sig ? inspect(sig) : check()))
+      void run(sig ? 'Reading finalized launch' : 'Checking ' + network, () =>
+        sig ? inspect(sig) : check(),
+      )
     }
     id = window.setTimeout(loadRoute, 0)
     return () => {
@@ -338,9 +346,7 @@ export default function Launch({ route }: { route: string }) {
       const p = name === 'Phantom' ? w.phantom?.solana : w.solflare
       if (!p?.connect || !p.signTransaction)
         throw Error(
-          'Open this page in ' +
-            name +
-            ' or install its wallet extension. Select devnet and a test account.',
+          'Open this page in ' + name + ' or install its wallet extension. Select ' + network + '.',
         )
       await p.connect()
       const address = String(p.publicKey)
@@ -350,7 +356,7 @@ export default function Launch({ route }: { route: string }) {
       setOwner(address)
     })
   const start = (action: 'Launch' | 'Buy' | 'Graduate' | Order) =>
-    run('Simulating on devnet', async () => {
+    run('Simulating on ' + network, async () => {
       if (!owner || String(provider?.publicKey) !== owner) throw Error('Connect the selected wallet first.')
       setAgree(false)
       const next =
@@ -370,11 +376,11 @@ export default function Launch({ route }: { route: string }) {
           setSent(s)
           if (action === 'Launch') {
             const nextIntent = { sig: s, owner, amount: first }
-            remember(nextIntent)
+            remember(nextIntent, main)
             queue(nextIntent)
             setLast(s)
             try {
-              localStorage.setItem('mki.launch.last', s)
+              localStorage.setItem(lastKey, s)
             } catch {
               /* The on-screen signature is still available. */
             }
@@ -383,7 +389,7 @@ export default function Launch({ route }: { route: string }) {
         setTask('Waiting for finalization')
         const slot = await waitFinal(submitted)
         if (action === 'Launch') {
-          location.hash = 'launch/' + submitted
+          if (location.hash === route) location.hash = base + '/' + submitted
         } else {
           if (plan.trade?.creatorBuy) skip()
           await inspect(sig)
@@ -398,17 +404,18 @@ export default function Launch({ route }: { route: string }) {
     if (blocked) return
     const next = id.trim()
     if (!/^[1-9A-HJ-NP-Za-km-z]{80,90}$/.test(next)) {
-      setError('Enter the full launch signature from Solana devnet.')
+      setError('Enter the full launch signature from Solana ' + network + '.')
       return
     }
     if (sig === next) void run('Refreshing launch', () => inspect(sig))
-    else location.hash = 'launch/' + next
+    else location.hash = base + '/' + next
   }
   const downloadSpec = () => {
     if (invalid) return
     download(
       {
-        network: 'solana-devnet',
+        network: 'solana-' + network,
+        guard: chain.program,
         status: 'Draft · no transaction',
         spec,
         profile: withProfile ? normalize(profile) : undefined,
@@ -464,7 +471,18 @@ export default function Launch({ route }: { route: string }) {
               [MKI.<em>Launch</em>]
             </span>
           </a>
-          <span className="ml-chip">Devnet only</span>
+          <nav className="ml-net" aria-label="Solana network">
+            {['devnet', 'mainnet'].map((n) => (
+              <a
+                key={n}
+                href={blocked ? undefined : n === 'mainnet' ? '#launch/mainnet' : '#launch'}
+                aria-current={network === n ? 'page' : undefined}
+                aria-disabled={blocked}
+              >
+                {n === 'mainnet' ? 'Mainnet' : 'Devnet'}
+              </a>
+            ))}
+          </nav>
           {wallet}
         </header>
         <main>
@@ -478,7 +496,7 @@ export default function Launch({ route }: { route: string }) {
               <p>
                 {sig
                   ? 'Check finalized accounts against the signed launch.'
-                  : 'Set the rules. Try to break them. Launch on devnet.'}
+                  : 'Set the rules. Try to break them. Launch on ' + network + '.'}
               </p>
             </div>
           </section>
@@ -487,7 +505,7 @@ export default function Launch({ route }: { route: string }) {
               {status === 'Verified'
                 ? 'Guard verified'
                 : status === 'Checking'
-                  ? 'Checking devnet'
+                  ? 'Checking ' + network
                   : 'Check unavailable'}
             </span>
             <span>Lean 4</span>
@@ -495,12 +513,25 @@ export default function Launch({ route }: { route: string }) {
             <span>LiteSVM</span>
             <button
               disabled={blocked}
-              aria-label="Refresh devnet"
-              onClick={() => run('Refreshing devnet', () => (sig ? inspect(sig) : check()))}
+              aria-label={'Refresh ' + network}
+              onClick={() => run('Refreshing ' + network, () => (sig ? inspect(sig) : check()))}
             >
               <RefreshCw size={15} /> Refresh
             </button>
           </div>
+          {main && (
+            <section className="ml-net-note" aria-live="polite">
+              <strong>Mainnet · real SOL</strong>
+              <span>
+                {status === 'Verified'
+                  ? 'Review each wallet request carefully. Network fees can apply even if a transaction fails.'
+                  : status === 'Checking'
+                    ? 'Checking the launch guard and 2-of-3 custody…'
+                    : 'Signing is locked. ' + (error || 'Verify the launch guard to continue.')}
+              </span>
+              {status !== 'Verified' && !blocked && <a href={deploymentRoute}>Deployment review ↗</a>}
+            </section>
+          )}
           {sig ? (
             <div className="ml-grid ml-record">
               <section className="ml-card">
@@ -552,8 +583,10 @@ export default function Launch({ route }: { route: string }) {
                       <>
                         <p>
                           {owner
-                            ? 'Review a separate transaction to advance this devnet launch.'
-                            : 'Connect a test wallet to finish this curve or migrate its liquidity.'}
+                            ? 'Review a separate transaction to advance this ' + network + ' launch.'
+                            : 'Connect a ' +
+                              network +
+                              ' wallet to finish this curve or migrate its liquidity.'}
                         </p>
                         <button
                           className="ml-primary"
@@ -568,9 +601,9 @@ export default function Launch({ route }: { route: string }) {
                     )}
                   </>
                 ) : (
-                  <p>Waiting for a successful finalized devnet launch and matching guard.</p>
+                  <p>Waiting for a successful finalized {network} launch and matching guard.</p>
                 )}
-                <a className="ml-back" href="#launch">
+                <a className="ml-back" href={base}>
                   ← Configure another launch
                 </a>
               </section>
@@ -613,17 +646,18 @@ export default function Launch({ route }: { route: string }) {
                           <Link id={report.amm} />
                         </Row>
                       )}
-                      {flight.launch === sig && flight.buy && (
+                      {!main && flight.launch === sig && flight.buy && (
                         <Row label="Reserve purchase">
                           <Link id={flight.buy} tx />
                         </Row>
                       )}
-                      {flight.launch === sig && flight.migration && (
+                      {!main && flight.launch === sig && flight.migration && (
                         <Row label="Graduation">
                           <Link id={flight.migration} tx />
                         </Row>
                       )}
-                      {sig === demos.trading.launch.sig &&
+                      {!main &&
+                        sig === demos.trading.launch.sig &&
                         (
                           [
                             ['Creator buy', demos.trading.creator],
@@ -802,10 +836,14 @@ export default function Launch({ route }: { route: string }) {
                   </p>
                 )}
                 <p className="ml-caption">
-                  Devnet SOL only. The graduation reserve is a target for buyers, separate from the cost to
-                  create the token.
+                  {main ? 'Mainnet uses real SOL.' : 'Devnet SOL only.'} The graduation reserve is a target
+                  for buyers, separate from the cost to create the token.
                 </p>
-                {!owner && <p>Select devnet in Phantom or Solflare, then connect a test wallet.</p>}
+                {!owner && (
+                  <p>
+                    Select {network} in Phantom or Solflare, then connect {main ? 'your' : 'a test'} wallet.
+                  </p>
+                )}
                 {!plan && (
                   <button className="ml-primary" onClick={() => start('Launch')} disabled={!canPrepare}>
                     <Play size={16} />
@@ -813,7 +851,7 @@ export default function Launch({ route }: { route: string }) {
                       ? 'Failed scenario · launch blocked'
                       : withProfile && !spec.uri
                         ? 'Upload profile before launch'
-                        : 'Simulate devnet launch'}
+                        : 'Simulate ' + network + ' launch'}
                   </button>
                 )}
                 <button className="ml-save" disabled={!!invalid} onClick={downloadSpec}>
@@ -842,7 +880,7 @@ export default function Launch({ route }: { route: string }) {
           )}
           <div ref={reviewPane} className="ml-live" aria-live="polite">
             {task && <p className="ml-result">{task}…</p>}
-            {error && (
+            {error && (!main || status === 'Verified') && (
               <p className="ml-result ml-fail" role="alert">
                 {error}
               </p>
@@ -857,14 +895,16 @@ export default function Launch({ route }: { route: string }) {
               <section className="ml-card">
                 <div className="ml-title">
                   <h2>Review {plan.action.toLowerCase()}</h2>
-                  <span className="ml-tag">Devnet simulation</span>
+                  <span className="ml-tag">{label} simulation</span>
                 </div>
                 <p>
                   {plan.action === 'Launch'
                     ? 'Creates the mint, curve and config in one guarded transaction.'
                     : plan.trade
                       ? (plan.trade.creatorBuy
-                          ? 'Your token is already live on devnet. This is a separate purchase and does not guarantee first position. '
+                          ? 'Your token is already live on ' +
+                            network +
+                            '. This is a separate purchase and does not guarantee first position. '
                           : plan.trade.fill
                             ? 'Fills the remaining curve reserve. '
                             : '') +
@@ -885,9 +925,15 @@ export default function Launch({ route }: { route: string }) {
                     </Row>
                     <Row label="Permanent lock">100%</Row>
                     <Row label="Metadata URL">{plan.terms.uri || 'Empty'}</Row>
-                    {first && <Row label="Optional purchase">{first} devnet SOL · separate approval</Row>}
+                    {first && (
+                      <Row label="Optional purchase">
+                        {first} {network} SOL · separate approval
+                      </Row>
+                    )}
                   </>
                 )}
+                <Row label="Network">Solana {network}</Row>
+                <Row label="Launch guard">{chain.program}</Row>
                 <Row label="Payer">{plan.actor}</Row>
                 <Row label="Partner">{plan.terms.partner}</Row>
                 <Row label="Mint">{plan.terms.mint}</Row>
@@ -926,8 +972,8 @@ export default function Launch({ route }: { route: string }) {
                     checked={agree}
                     onChange={(e) => setAgree(e.target.checked)}
                   />
-                  I reviewed the addresses, amounts and test SOL balance change. Send to devnet after I
-                  sign.
+                  I reviewed the addresses, amounts and {main ? 'real' : 'test'} SOL balance change. Send to{' '}
+                  {network} after I sign.
                 </label>
                 <div className="ml-actions">
                   <button disabled={blocked} onClick={reset}>
@@ -938,7 +984,7 @@ export default function Launch({ route }: { route: string }) {
                     disabled={blocked || !agree || status !== 'Verified'}
                     onClick={send}
                   >
-                    Sign &amp; send to devnet <ArrowUpRight size={16} />
+                    Sign &amp; send to {network} <ArrowUpRight size={16} />
                   </button>
                 </div>
               </section>
@@ -956,8 +1002,8 @@ export default function Launch({ route }: { route: string }) {
                 }}
               >
                 <input
-                  aria-label="Devnet launch signature"
-                  placeholder="Paste a devnet launch signature"
+                  aria-label={label + ' launch signature'}
+                  placeholder={'Paste a ' + network + ' launch signature'}
                   value={lookup}
                   onChange={(e) => setLookup(e.target.value)}
                 />
@@ -966,25 +1012,31 @@ export default function Launch({ route }: { route: string }) {
                 </button>
               </form>
               <div className="ml-links">
-                {flight.launch && (
-                  <button disabled={blocked} onClick={() => switchReport(flight.launch)}>
-                    See the test launch ↗
-                  </button>
+                {!main && (
+                  <>
+                    {flight.launch && (
+                      <button disabled={blocked} onClick={() => switchReport(flight.launch)}>
+                        See the test launch ↗
+                      </button>
+                    )}
+                    <button disabled={blocked} onClick={() => switchReport(demos.profile.sig)}>
+                      Artwork demo ↗
+                    </button>
+                    <button disabled={blocked} onClick={() => switchReport(demos.trading.launch.sig)}>
+                      Trading demo ↗
+                    </button>
+                  </>
                 )}
-                <button disabled={blocked} onClick={() => switchReport(demos.profile.sig)}>
-                  Artwork demo ↗
-                </button>
-                <button disabled={blocked} onClick={() => switchReport(demos.trading.launch.sig)}>
-                  Trading demo ↗
-                </button>
                 {last && (
                   <button disabled={blocked} onClick={() => switchReport(last)}>
                     Check my last launch ↗
                   </button>
                 )}
-                <a href="https://faucet.solana.com" target="_blank" rel="noreferrer">
-                  Free devnet SOL ↗
-                </a>
+                {!main && (
+                  <a href="https://faucet.solana.com" target="_blank" rel="noreferrer">
+                    Free devnet SOL ↗
+                  </a>
+                )}
               </div>
             </section>
           )}
@@ -992,7 +1044,7 @@ export default function Launch({ route }: { route: string }) {
         </main>
         <footer>
           <a href="#genesis">[MKI.AnTT]</a>
-          <span>Test tokens have no monetary value.</span>
+          <span>{main ? 'Mainnet transactions use real SOL.' : 'Test tokens have no monetary value.'}</span>
           <a href={repo + '/blob/main/docs/launch.md'} target="_blank" rel="noreferrer">
             Developer guide ↗
           </a>

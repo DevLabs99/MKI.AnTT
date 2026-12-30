@@ -188,7 +188,7 @@ export async function picture(file: File) {
     bitmap.close()
   }
 }
-export const isProfile = (uri: string) => /^https:\/\/mki-antt\.network\/m\/[A-Za-z0-9_-]{43}$/.test(uri)
+export const isProfile = (uri: string) => /^https:\/\/mki-antt\.network\/[mt]\/[A-Za-z0-9_-]{43}$/.test(uri)
 export async function readProfile(uri: string, name: string, symbol: string) {
   if (!isProfile(uri)) throw Error('External metadata.')
   const r = await fetch(new URL(uri).pathname, {

@@ -6,7 +6,8 @@ import { CpAmm, CP_AMM_PROGRAM_ADDRESS } from '@meteora-ag/cp-amm-sdk'
 import { WSOL, TOKEN, DAMM, DBC, pk, toWeb3, walletAddress, type Account } from './venue.ts'
 import type { Receipt } from './client.ts'
 
-export const tradeRpc = 'https://api.devnet.solana.com'
+import { networks } from './networks.ts'
+export const tradeRpc = networks.devnet.url
 export const slippageBps = 50
 export type Order = { side: 'Buy' | 'Sell'; input: bigint; creatorBuy?: boolean; fill?: boolean }
 export type Trade = Order & {
@@ -90,10 +91,12 @@ export function checkOrder(r: Receipt, actor: string, before: bigint, order: Ord
 export async function swapInstructions(r: Receipt, actor: string, before: bigint, order: Order) {
   checkOrder(r, actor, before, order)
   const { terms: t, current: c } = r
+  const chain = t.cluster === networks.mainnet.genesis ? networks.mainnet : networks.devnet
+  if (t.cluster !== chain.genesis || t.guard !== chain.program) throw Error('Trade network mismatch.')
   const amountIn = order.input,
     buy = order.side === 'Buy'
   const payer = k.createNoopSigner(walletAddress(actor)),
-    connection = k.createSolanaRpc(tradeRpc)
+    connection = k.createSolanaRpc(chain.url)
   const mint = k.address(t.mint)
   const budget = [
     ComputeBudgetProgram.setComputeUnitLimit({ units: 450000 }),

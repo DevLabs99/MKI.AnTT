@@ -12,8 +12,9 @@ import {
 import * as dbc from '@meteora-ag/dynamic-bonding-curve-sdk'
 import { reserves, thresholds, validate, sha, serialise, type LaunchSpec } from './policy.ts'
 
-export const PROGRAM = '7K9MFMsKpSSoad5UQZ5TbAGLr9n8KWrPFSCRdaGxhtzf'
-export const DEVNET = 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG'
+import { networks, type Network } from './networks.ts'
+export const PROGRAM = networks.devnet.program
+export const DEVNET = networks.devnet.genesis
 export const WSOL = address('So11111111111111111111111111111111111111112')
 export const TOKEN = address('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA')
 export const DBC = dbc.DYNAMIC_BONDING_CURVE_PROGRAM_ID
@@ -94,7 +95,19 @@ export function message(wallet: string, ixs: TransactionInstruction[], blockhash
   return tx
 }
 // Build deterministic, single-segment SPL/WSOL instructions locally. No RPC-supplied transactions.
-export async function instructions(spec: LaunchSpec, creator: string, configKey: string, mint: string) {
+export async function instructions(
+  spec: LaunchSpec,
+  creator: string,
+  configKey: string,
+  mint: string,
+  network: Network = 'devnet',
+) {
+  const chain = networks[network]
+  if (
+    /^https:\/\/mki-antt\.network\/[mt]\//i.test(spec.uri) &&
+    !spec.uri.startsWith('https://mki-antt.network' + chain.metadata)
+  )
+    throw Error('Token profile belongs to a different network.')
   const index = validate(spec),
     partner = walletAddress(spec.partner || creator)
   const payer = createNoopSigner(walletAddress(creator)),
@@ -144,7 +157,7 @@ export async function instructions(spec: LaunchSpec, creator: string, configKey:
     params: { name: spec.name, symbol: spec.symbol, uri: spec.uri },
   })
   const guard = new TransactionInstruction({
-    programId: pk(PROGRAM),
+    programId: pk(chain.program),
     keys: [creator, configKey, pool, mint, partner, SYSVAR_INSTRUCTIONS_PUBKEY.toString()].map((v, i) => ({
       pubkey: pk(v),
       isSigner: i === 0 || i === 1 || i === 3,
@@ -161,8 +174,8 @@ export async function instructions(spec: LaunchSpec, creator: string, configKey:
   ]
   const terms = {
     version: 1,
-    cluster: DEVNET,
-    guard: PROGRAM,
+    cluster: chain.genesis,
+    guard: chain.program,
     dbc: DBC,
     creator,
     partner,

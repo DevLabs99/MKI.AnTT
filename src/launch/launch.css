@@ -1047,3 +1047,81 @@
     grid-template-columns: 1fr;
   }
 }
+.ml .ml-net {
+  display: flex;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  overflow: hidden;
+}
+.ml .ml-net a {
+  padding: 9px 12px;
+  font-size: 13px;
+  color: var(--dim);
+  min-height: 40px;
+}
+.ml .ml-net a[aria-current] {
+  background: #16342b;
+  color: var(--sea);
+}
+.ml .ml-net a:last-child[aria-current] {
+  background: #412413;
+  color: #ffad80;
+}
+.ml .ml-net-note {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  border-left: 3px solid var(--orange);
+  background: #241912;
+  margin: 0 0 15px;
+  padding: 14px 17px;
+  font-size: 13px;
+}
+.ml .ml-net-note strong {
+  color: #ffad80;
+}
+.ml .ml-net-note span {
+  flex: 1 1 320px;
+  color: var(--paper);
+}
+.ml .ml-id {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.ml .ml-id span {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--dim);
+}
+.ml .ml-id a {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.ml .ml-deploy .ml-card {
+  align-self: start;
+}
+.ml .ml-deploy h3 {
+  font-size: 18px;
+  margin: 14px 0;
+}
+.ml .ml-deploy details {
+  margin: 20px 0;
+}
+.ml .ml-deploy code {
+  display: block;
+  margin-bottom: 14px;
+}
+.ml .ml-deploy .ml-primary {
+  white-space: normal;
+}
+@media (max-width: 620px) {
+  .ml .ml-net {
+    margin-left: auto;
+  }
+  .ml .ml-net a {
+    padding: 8px;
+    font-size: 12px;
+  }
+}

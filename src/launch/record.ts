@@ -1,12 +1,17 @@
 import { normalize, origin, type Profile } from './profile.ts'
+import { networks, type Network } from './networks.ts'
 export const recordProgram = 'recr1L3PCGKLbckBqMNcJhuuyU1zgo8nBhfLVsJNwr5'
 export const header = 33
 const tag = [77, 75, 73, 76, 1] // MKIL, encoding v1
 export const as64 = (b: Uint8Array) => btoa(String.fromCharCode(...b))
 export const bytes = (text: string) => Uint8Array.from(atob(text), (s) => s.charCodeAt(0))
-export function link(record: Uint8Array) {
+export function link(record: Uint8Array, network: Network = 'devnet') {
   if (record.length !== 32) throw Error('Invalid record address.')
-  return origin + '/m/' + as64(record).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  return (
+    origin +
+    networks[network].metadata +
+    as64(record).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  )
 }
 export function addressBytes(id: string) {
   if (!/^[A-Za-z0-9_-]{43}$/.test(id)) throw Error('Invalid record reference.')

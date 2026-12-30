@@ -3,6 +3,7 @@ import { ArrowUpRight, Check, ImagePlus, Link2, Upload, Trash2 } from 'lucide-re
 import { picture, readProfile, isProfile, type Details, type Profile } from './profile.ts'
 import { sol } from './policy.ts'
 import { uploadPlan, upload, type Upload as UploadPlan } from './upload.ts'
+import { useLaunch } from './context.ts'
 import type { Wallet } from './client.ts'
 
 export function Artwork({
@@ -194,6 +195,8 @@ export function ProfileUpload({
   invalid: boolean
   working: (b: boolean) => void
 }) {
+  const client = useLaunch(),
+    network = client.chain.name
   const [plan, show] = useState<UploadPlan>(),
     [error, alert] = useState(''),
     [task, note] = useState('')
@@ -218,13 +221,13 @@ export function ProfileUpload({
     working(true)
     alert('')
     try {
-      note('Checking devnet record')
+      note('Checking ' + network + ' record')
       if (!plan) {
-        const next = await uploadPlan(owner, profile)
+        const next = await uploadPlan(owner, profile, client)
         if (!next.steps.length) done(next.uri)
         else show(next)
       } else {
-        const url = await upload(plan, profile, wallet, note)
+        const url = await upload(plan, profile, wallet, note, client)
         done(url)
         show(undefined)
       }
@@ -255,8 +258,8 @@ export function ProfileUpload({
             <Upload size={15} /> Publish token profile
           </b>
           <p>
-            Images and links are public on Solana devnet. A sealed record cannot be edited or refunded. Only
-            upload content you can share.
+            Images and links are public on Solana {network}. A sealed record cannot be edited or refunded.
+            Only upload content you can share.
           </p>
           {plan && (
             <div className="ml-public-review">
@@ -268,7 +271,8 @@ export function ProfileUpload({
                 <strong>{sol(BigInt(plan.fee))} SOL fees</strong>
               </span>
               <span>
-                Total test SOL <strong>{sol(BigInt(plan.fee + plan.deposit))}</strong>
+                Total {client.main ? 'mainnet' : 'test'} SOL{' '}
+                <strong>{sol(BigInt(plan.fee + plan.deposit))}</strong>
               </span>
               <details>
                 <summary>Review record and links</summary>
@@ -290,7 +294,11 @@ export function ProfileUpload({
           )}
           <button type="button" disabled={!owner || locked || invalid || !!task} onClick={() => void run()}>
             {task ||
-              (!owner ? 'Connect wallet to upload' : plan ? 'Sign & upload to devnet' : 'Review upload')}
+              (!owner
+                ? 'Connect wallet to upload'
+                : plan
+                  ? 'Sign & upload to ' + network
+                  : 'Review upload')}
           </button>
           {plan && !task && (
             <button type="button" className="ml-clear" onClick={() => show(undefined)}>

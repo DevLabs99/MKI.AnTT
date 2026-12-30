@@ -2,13 +2,13 @@ import { getAddressDecoder } from '@solana/kit'
 import { metadata, origin } from './profile.ts'
 import { addressBytes, bytes, recordProgram, unpack } from './record.ts'
 
-const devnet = 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG'
+import { networks } from './networks.ts'
 const fail = (code: number) =>
   new Response(null, {
     status: code,
     headers: { 'cache-control': 'no-store', 'access-control-allow-origin': '*' },
   })
-const load = async (address: string, endpoints: string[]) => {
+const load = async (address: string, endpoints: string[], genesis: string) => {
   for (const url of new Set(endpoints)) {
     try {
       if (!url.startsWith('https://')) continue
@@ -48,7 +48,7 @@ const load = async (address: string, endpoints: string[]) => {
         }
         throw Error()
       }
-      if ((await read('getGenesisHash')) !== devnet) continue
+      if ((await read('getGenesisHash')) !== genesis) continue
       const { value } = await read('getAccountInfo', [
         address,
         { commitment: 'finalized', encoding: 'base64', dataSlice: { offset: 0, length: 10241 } },
@@ -70,15 +70,13 @@ const load = async (address: string, endpoints: string[]) => {
   }
   throw Error('Record temporarily unavailable.')
 }
-export async function tokenMetadata(
-  request: Request,
-  endpoints: string[] = ['https://solana-devnet.api.onfinality.io/public', 'https://api.devnet.solana.com'],
-) {
+export async function tokenMetadata(request: Request, endpoints?: string[]) {
   const path = new URL(request.url).pathname
-  const parts = /^\/m\/([a-zA-Z0-9_-]{43})(\.webp)?$/.exec(path)
+  const parts = /^\/[mt]\/([a-zA-Z0-9_-]{43})(\.webp)?$/.exec(path)
   if (!parts) return fail(404)
   if (!['GET', 'HEAD'].includes(request.method)) return fail(405)
   const [, id, image] = parts
+  const chain = path.startsWith('/t/') ? networks.mainnet : networks.devnet
   let address: string
   try {
     address = getAddressDecoder().decode(addressBytes(id))
@@ -86,11 +84,13 @@ export async function tokenMetadata(
     return fail(404)
   }
   try {
-    const data = await load(address, endpoints)
+    const data = await load(address, endpoints ?? [chain.backup, chain.url], chain.genesis)
     if (!data) return fail(404)
     const p = unpack(data)
     if (image && !p.image) return fail(404)
-    const body = image ? new Uint8Array(bytes(p.image)) : JSON.stringify(metadata(p, origin + '/m/' + id))
+    const body = image
+      ? new Uint8Array(bytes(p.image))
+      : JSON.stringify(metadata(p, origin + chain.metadata + id))
     return new Response(request.method === 'HEAD' ? null : body, {
       headers: {
         'content-type': image ? 'image/webp' : 'application/json; charset=utf-8',

@@ -1,0 +1,130 @@
+// Read-only browser smoke. No real wallet is used. Abort all broadcasts.
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright'
+import { preview } from 'vite'
+import { mkdirSync } from 'node:fs'
+import pins from '../src/launch/mainnet.json' with { type: 'json' }
+const root = 'https://mki-antt.network/'
+const local = process.env.MKI_LIVE !== '1'
+const server = local
+  ? await preview({ preview: { host: '127.0.0.1', port: 4149, strictPort: true } })
+  : null
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM_PATH || undefined,
+  args: ['--disable-gpu'],
+})
+const page = await browser.newPage({ viewport: { width: 1340, height: 980 } })
+page.setDefaultTimeout(55000)
+const errors = [],
+  requests = []
+page.on('pageerror', (e) => errors.push(e.message))
+page.on('requestfailed', (r) =>
+  console.log('request failed', r.url().split('?')[0].slice(0, 90), r.failure()?.errorText),
+)
+await page.route('**/*', async (route) => {
+  const req = route.request(),
+    url = req.url()
+  if (req.method() === 'POST') {
+    const body = req.postDataJSON()
+    requests.push(body.method)
+    if (
+      !/^(get[A-Z]\w+|simulateTransaction)$/.test(body.method) ||
+      (body.method === 'simulateTransaction' && body.params[1].sigVerify !== false)
+    )
+      return route.abort()
+    if (
+      process.env.MKI_RELAY === '1' &&
+      ['solana-rpc.publicnode.com', 'api.mainnet-beta.solana.com', 'api.devnet.solana.com'].includes(
+        new URL(url).hostname,
+      )
+    ) {
+      const r = await fetch(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      return route.fulfill({ contentType: 'application/json', status: r.status, body: await r.text() })
+    }
+  }
+  if (local && url.startsWith(root)) {
+    const response = await route.fetch({ url: 'http://127.0.0.1:4149/' + url.slice(root.length) })
+    return route.fulfill({ response })
+  }
+  return route.continue()
+})
+await page.addInitScript((ops) => {
+  const adapter = (index) => ({
+    publicKey: { toString: () => ops[index] },
+    connect: async () => {},
+    disconnect: async () => {},
+    signTransaction: async (tx) => {
+      // This fake provider can only alter a loader instruction. The app must reject the message.
+      tx.message.compiledInstructions[2].data[0] ^= 1
+      return tx
+    },
+  })
+  window.solflare = adapter(0)
+  window.phantom = { solana: adapter(1) }
+}, pins.operators)
+const btn = (name) => page.getByRole('button', { name, exact: true })
+const fit = async (width) => {
+  await page.setViewportSize({ width, height: 900 })
+  assert(
+    (await page.evaluate(() => document.documentElement.scrollWidth)) <= width + 1,
+    'horizontal overflow ' + width,
+  )
+}
+mkdirSync('.build', { recursive: true })
+const snapshot = async (name) => page.screenshot({ path: '.build/' + name + '.png', fullPage: true })
+try {
+  await page.goto(root + '#launch/mainnet', { waitUntil: 'domcontentloaded' })
+  await page.getByText('Mainnet · real SOL', { exact: true }).waitFor()
+  await page
+    .getByText(/Mainnet activation pending|Guard verified/)
+    .first()
+    .waitFor()
+  assert.equal(await btn('Trading demo ↗').count(), 0)
+  assert.equal(await btn('See the test launch ↗').count(), 0)
+  const deployed = await page.getByText('Guard verified', { exact: true }).count()
+  if (!deployed) {
+    assert(await btn('Simulate mainnet launch').isDisabled())
+    await page.getByRole('link', { name: 'Deployment review ↗' }).click()
+  } else await page.goto(root + '#launch/mainnet/deploy', { waitUntil: 'domcontentloaded' })
+  await page
+    .getByText(/Custody verified|Deployment verified/)
+    .first()
+    .waitFor()
+  await snapshot('deploy-desktop')
+  for (const n of [900, 768, 390, 320]) await fit(n)
+  await snapshot('deploy-mobile')
+  if (!deployed) {
+    await btn('Phantom').click()
+    await page.getByText(/Wrong wallet/).waitFor()
+    assert.equal(await page.getByRole('checkbox').count(), 0)
+    await btn('Solflare').click()
+    const submit = page.getByRole('button', { name: /Simulate & review step/ })
+    assert(await submit.isDisabled())
+    await page.getByRole('checkbox').check()
+    await submit.click()
+    await page.getByText(/Wallet, fee or instructions changed/).waitFor()
+    assert(requests.includes('simulateTransaction'))
+  }
+  assert(!requests.includes('sendTransaction'))
+  await page.getByRole('link', { name: 'Open devnet ↗' }).click()
+  await page.getByText('Break my launch', { exact: true }).waitFor()
+  assert.equal(await btn('Disconnect wallet').count(), 0)
+  assert.equal(await btn('Simulate devnet launch').count(), 1)
+  assert.deepEqual(errors, [])
+  console.log(
+    'Mainnet guard state, custody, cluster separation and layout verified. Deployed:',
+    !!deployed,
+    'Broadcasts: 0.',
+  )
+} catch (e) {
+  console.error((await page.locator('body').innerText()).slice(0, 1500), errors, requests)
+  await snapshot('deploy-error')
+  throw e
+} finally {
+  await browser.close()
+  await server?.httpServer.close()
+}

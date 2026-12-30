@@ -1,4 +1,4 @@
-// Use the devnet program images captured by launch:capture. Never use a funded key in this suite.
+// Use finalized program images captured by launch:capture for the selected cluster. Never use a funded key in this suite.
 import { LiteSVM, FailedTransactionMetadata } from '../lab/node_modules/litesvm/dist/index.js'
 import { Keypair, ComputeBudgetProgram, SystemProgram } from '@solana/web3.js'
 import * as d from '@meteora-ag/dynamic-bonding-curve-sdk'
@@ -10,7 +10,7 @@ import { poolLock } from '../src/launch/client.ts'
 import {
   instructions,
   shape,
-  PROGRAM,
+  PROGRAM as DEV_PROGRAM,
   DBC,
   DAMM,
   DAMM_CONFIG,
@@ -20,20 +20,51 @@ import {
   message,
   pk,
 } from '../src/launch/venue.ts'
+import { networks } from '../src/launch/networks.ts'
+import { swapInstructions, tokens, tokenAccount } from '../src/launch/trades.ts'
+import { recordProgram, unpack, header } from '../src/launch/record.ts'
+import { uploadPlan } from '../src/launch/upload.ts'
+import { blank } from '../src/launch/profile.ts'
+import { checkBinary } from '../src/launch/mainnet.ts'
+const main = process.argv.includes('--mainnet')
+const chain = main ? networks.mainnet : networks.devnet
+const PROGRAM = main ? chain.program : DEV_PROGRAM
 const key = () => Keypair.generate(),
   user = key(),
   who = String(user.publicKey),
   partner = String(key().publicKey)
-const dir = '.build/launch/',
+const dir = main ? '.build/launch-mainnet/' : '.build/launch/',
   read = (n) => fs.readFileSync(dir + n)
 const guard = fs.readFileSync(process.env.MKI_GUARD || 'public/builds/launch-guard.so')
+if (main) await checkBinary(guard)
 const vm = new LiteSVM().withLogBytesLimit(23000n)
+if (main) {
+  const clock = vm.getClock()
+  clock.slot = 487964890n
+  clock.unixTimestamp = BigInt(Math.floor(Date.now() / 1000)) - 120n
+  vm.setClock(clock)
+}
 vm.airdrop(who, 50000000000n)
-for (const [file, id, expected] of [
-  ['dbc', DBC, '5edf76d972abaf355048db5d9003bc4dfa843cd98a5f93785430dac371678ad3'],
-  ['metaplex', d.METAPLEX_PROGRAM_ID, 'bb0842f6d5740eabe8f9fb3b723b9ecd89cadf9f48ef9ad6a9dc6cfa8a9658e4'],
-  ['damm', DAMM, 'f37a2decb3180b1254979c574364f8ff4994e9651535eb244a17e6e1074af059'],
-]) {
+for (const [file, id, expected] of main
+  ? [
+      ['dbc', DBC, 'e2bfc853c1a1778dd8ee40ea9a0f3edf5587442360c57c685e7e3024ad0cad47'],
+      [
+        'metaplex',
+        d.METAPLEX_PROGRAM_ID,
+        '31f0a627dba051a938de650464e55cc5397a4be0fd496929c1f9cf02fe5e9011',
+      ],
+      ['damm', DAMM, 'd4fc8fcaab6d71d1515be7350324d5b767ccc3a68d16fd272809503b79e3c72f'],
+      ['record', recordProgram, 'dbc470deb72b63724a7faf7d27c3b82ac6f6f69b6d423fa1e8c503ea34beff15'],
+    ]
+  : [
+      ['dbc', DBC, '5edf76d972abaf355048db5d9003bc4dfa843cd98a5f93785430dac371678ad3'],
+      [
+        'metaplex',
+        d.METAPLEX_PROGRAM_ID,
+        'bb0842f6d5740eabe8f9fb3b723b9ecd89cadf9f48ef9ad6a9dc6cfa8a9658e4',
+      ],
+      ['damm', DAMM, 'f37a2decb3180b1254979c574364f8ff4994e9651535eb244a17e6e1074af059'],
+    ]) {
   const bytes = read(file + '.so')
   assert.equal(await sha(bytes), expected)
   vm.addProgram(id, bytes)
@@ -84,7 +115,7 @@ async function execute(ixs, signers = [], shouldFail = false) {
 async function launch(spec, change) {
   const mint = key(),
     cfg = key()
-  const plan = await instructions(spec, who, String(cfg.publicKey), String(mint.publicKey))
+  const plan = await instructions(spec, who, String(cfg.publicKey), String(mint.publicKey), chain.name)
   const { ixs, terms } = plan
   if (change) await change(ixs, terms)
   const result = await execute(ixs, [cfg, mint], !!change)
@@ -99,7 +130,38 @@ async function launch(spec, change) {
   return terms
 }
 const demo = { ...defaults, partner }
+if (main) {
+  const profile = {
+    ...blank,
+    name: demo.name,
+    symbol: demo.symbol,
+    website: 'https://mki-antt.network/',
+    description: 'MKI '.repeat(60),
+    twitter: '@example',
+    telegram: 't.me/example',
+  }
+  const plan = await uploadPlan(who, profile, {
+    main: true,
+    chain,
+    readiness: async () => {},
+    rpc: async (method, [n]) => {
+      if (method === 'getAccountInfo') return { value: null }
+      if (method === 'getMinimumBalanceForRentExemption')
+        return Number(vm.minimumBalanceForRentExemption(BigInt(n)))
+      if (method === 'getBalance') return { value: Number(vm.getBalance(who)) }
+      throw Error(method)
+    },
+  })
+  for (const step of plan.steps) await execute(step.ixs)
+  const sealed = acc(plan.record)
+  assert.equal(String(sealed.owner), recordProgram)
+  assert.equal(unpack(sealed.data).symbol, profile.symbol)
+  assert.deepEqual(Buffer.from(sealed.data.subarray(header)), Buffer.from(plan.payload))
+  demo.uri = plan.uri
+  console.log('Verified sealed mainnet profile in LiteSVM', plan.uri)
+}
 const terms = await launch(demo)
+demo.uri = '' // Leave packet room for intentional account and instruction mutations.
 for (const supply of supplies)
   for (const reserve of reserves)
     if (supply !== demo.supply || reserve !== demo.reserve)
@@ -132,7 +194,7 @@ await launch(
   { ...demo, reserve: '0.1' },
   changeConfig((c) => Object.assign(c, shape(demo))),
 )
-const rpc = k.createSolanaRpcFromTransport(async ({ payload: { id, method, params } }) => {
+const transport = async ({ payload: { id, method, params } }) => {
   const raw = (s) => {
     const a = vm.getAccount(s)
     return a?.exists
@@ -155,7 +217,16 @@ const rpc = k.createSolanaRpcFromTransport(async ({ payload: { id, method, param
     result = vm.minimumBalanceForRentExemption(BigInt(params[0]))
   else throw Error(method)
   return { jsonrpc: '2.0', id, result }
-})
+}
+const rpc = k.createSolanaRpcFromTransport(transport)
+globalThis.fetch = async (url, init) => {
+  assert.equal(String(url), chain.url)
+  const result = await transport({ payload: JSON.parse(init.body) })
+  return new Response(
+    JSON.stringify(result, (_, v) => (typeof v === 'bigint' ? Number(v) : v)),
+    { headers: { 'content-type': 'application/json' } },
+  )
+}
 const client = new d.DynamicBondingCurveClient(rpc)
 const payer = k.createNoopSigner(who),
   pool = terms.pool
@@ -195,3 +266,42 @@ const amm = await d.deriveDammV2PoolAddress(DAMM_CONFIG, terms.mint, WSOL)
 assert.equal(String(acc(amm).owner), DAMM)
 assert(poolLock(acc(amm), terms.mint).fullyLocked)
 console.log('Verified DAMM v2 pool', amm)
+
+if (main) {
+  const second = await launch({ ...demo, uri: '', reserve: '0.1' })
+  const pair = await d.deriveDammV2PoolAddress(DAMM_CONFIG, second.mint, WSOL)
+  const checkTrade = async (t, amm, side, input, creatorBuy = false) => {
+    const clock = vm.getClock()
+    clock.unixTimestamp += 5n
+    clock.slot += 12n
+    vm.setClock(clock)
+    const balance = () => tokens(acc(tokenAccount(who, t.mint)), who, t.mint)
+    const before = balance()
+    const report = {
+      terms: t,
+      current: decodeLaunch(acc(t.config), acc(t.pool), acc(t.mint), t),
+      observedSlot: Number(vm.getClock().slot),
+      amm,
+    }
+    const { trade, ixs } = await swapInstructions(report, who, before, { side, input, creatorBuy })
+    const prior = vm.getBalance(who)
+    await execute(ixs)
+    const actual = side === 'Buy' ? balance() - before : vm.getBalance(who) - prior + 5000n
+    assert(actual >= trade.minimum)
+    if (side === 'Sell') assert.equal(balance(), before - input)
+    console.log(
+      'Verified',
+      trade.venue,
+      creatorBuy ? 'creator buy' : side,
+      'output',
+      actual,
+      'minimum',
+      trade.minimum,
+    )
+    return balance()
+  }
+  const balance = await checkTrade(second, pair, 'Buy', 2000000n, true)
+  await checkTrade(second, pair, 'Sell', balance / 4n)
+  const left = await checkTrade(terms, amm, 'Buy', 100000n)
+  await checkTrade(terms, amm, 'Sell', left / 50n)
+}

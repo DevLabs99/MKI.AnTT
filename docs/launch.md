@@ -1,6 +1,49 @@
-# [MKI.Launch] on Solana devnet
+# [MKI.Launch] on Solana
 
-[Open the launchpad](https://mki-antt.network/#launch) or [inspect the completed test launch](https://mki-antt.network/#launch/2bxWmHikGXNuAay8FMes1L2SbJ8g9KR3mHFv5DFuGb3R1m82dk3BrPRztMKDpFjdbpCFniAozikXNntrkjNp9TTd). Anyone can open a report without a wallet. This version uses only Solana devnet. Use a separate test wallet and [free test SOL](https://faucet.solana.com/).
+The [default launchpad](https://mki-antt.network/#launch) uses devnet. Select [Mainnet](https://mki-antt.network/#launch/mainnet) explicitly to work with real SOL. Switching networks clears the active review and connected wallet. Each network has separate token profiles, creator preferences, last-launch links, explorer URLs and receipt checks. Existing devnet links keep their meaning.
+
+## Mainnet deployment
+
+[Check deployment status](https://mki-antt.network/#launch/mainnet/deploy) directly on mki-antt.network. Publishing the website or merging this code cannot activate mainnet launches. The operator review reads finalized state, verifies the Squads configuration, checks Meteora, Metaplex and SPL Record deployment slots, and inspects the DAMM v2 migration fee configuration. Any change to the pinned state requires another review. The launch guard has a different address from the trading guard.
+
+| Role | Public address |
+| --- | --- |
+| MKI deployment payer | `AWirvGYNbpP1na15RvPGfBfKY25HHyC9du27uWab1fqe` |
+| Launch guard | `84te49XdKiHeodE6pPDyBd3hTDwPjvZ5GBSDfEpNuf9M` |
+| Squads multisig | `2Mw5t7L3PPQui9aj3pRrZb5mCNQGmuVto5rYotS7LZc8` |
+| Upgrade vault | `DBLGyG37ivGXqkFNK9usU5Joz2vedxAMCoja9xhwujxX` |
+
+1. Connect the deployment payer in Phantom or Solflare. Check the addresses, current rent, fees and estimated total. The reviewed build uses 14 individual approvals and a 0.030 SOL deployment cap. At 2,575 lamports per rent-exempt byte including overhead and 6,000 lamports per transaction, the estimated total is 0.029029575 SOL. Rent and fees can change.
+2. Review one transaction at a time. The first creates the buffer and writes 512 bytes. Twelve more write the remaining code. The last creates the program, deploys from the buffer, reuses its deposit and assigns upgrades to the vault in one atomic transaction. The browser compares finalized bytes to the release after each step. A rejected or expired transaction can be reviewed again. Check the saved signature before retrying if confirmation is uncertain.
+3. If the wallet changes compute settings, the client reconstructs the message with a maximum priority fee of 60,000 lamports per step and requires a separate confirmation for any increase over the displayed fee. It permits only the recognised immutable Lighthouse balance assertion for the payer. Unknown instructions, value transfers, changed permissions, blockhash changes and excess fees stop submission. Finalized attempt fees, including failures, count against the deployment cap.
+4. Wait for **Deployment verified** and open the mainnet launchpad. The launchpad verifies the program, full executable hash, embedded model digest, upgrade authority and custody before accepting a new launch. A refresh rechecks the network. The operator flow cannot purchase tokens, create a token or sign for a creator.
+
+## Mainnet creators
+
+Each creator pays for their own token, metadata, purchases and any migration they initiate. The deployment cap applies only to installing the guard. Mainnet uses the eight launch profiles and distribution rules described below. Check the 1% curve fee, 1% graduated pool fee, creator and partner shares, target reserve and intended liquidity lock. Wallet approval is separate for metadata, creation, the optional creator order and later trades. A first buy has no ordering guarantee. Sealed records are public and their rent cannot be recovered. Mainnet profiles use `/t/` and devnet uses `/m/`. Record reads verify the corresponding genesis and sealed account owner. Reports use `#launch/mainnet/<signature>`.
+
+A matching build and a successful simulation do not guarantee execution, market value or the safety of third-party programs. The arithmetic proofs cover the stated model only. No independent audit of this launch guard is included.
+
+## Mainnet checks
+
+Run the following from a full checkout. Use a current Node.js version meeting the package engine requirement and install Chromium for browser tests. Captures and unsigned simulations use public RPC. Both virtual-machine suites execute locally without a funded key.
+
+```sh
+npm ci
+npm ci --prefix lab --ignore-scripts
+npm run build
+npm run test:launch
+npm run launch:capture -- --mainnet
+npm run test:launch-mainnet
+npm run test:launch-mainnet-live
+npm run test:launch-mainnet-ui
+```
+
+The deployment rehearsal checks all 14 loader transactions, the final payer debit, buffer reclamation and the Squads handoff. The venue rehearsal checks the pinned mainnet binaries, sealed metadata, eight profiles, six rollback cases, fee allocation, migration, permanent lock and two-way trading on both venues. The live test reads release state and simulates only the next unsigned deployment step if needed. The browser test uses non-signing adapters and blocks broadcasts. Set MKI_LIVE=1 to test the published site.
+
+## Devnet walkthrough
+
+[Open the launchpad](https://mki-antt.network/#launch) or [inspect the completed test launch](https://mki-antt.network/#launch/2bxWmHikGXNuAay8FMes1L2SbJ8g9KR3mHFv5DFuGb3R1m82dk3BrPRztMKDpFjdbpCFniAozikXNntrkjNp9TTd). Anyone can open a report without a wallet. This walkthrough uses Solana devnet. Use a separate test wallet and [free test SOL](https://faucet.solana.com/).
 
 ## Try a launch
 
@@ -39,7 +82,7 @@ The [trading demo](https://mki-antt.network/#launch/2nBGd3onjZKKHLJSXTeEJHpszqb1
 
 The [fixture](../src/launch/flight.json) stores only public identifiers. The test swap accrued 16,161 creator lamports and 64,648 partner lamports. The [position](https://explorer.solana.com/address/9yp34YC87GQaQPsobv3k4R8KT83n5fW2yP1dKtS7nYYL?cluster=devnet) held all initial liquidity in a permanent lock. Devnet history may be pruned or reset. A missing transaction is reported as unavailable.
 
-## Reproduce the checks
+## Reproduce the devnet checks
 
 Use Node 22.18 or newer. Install Chromium for Playwright or set CHROMIUM_PATH to the browser executable. The web test uses simulated wallet adapters and never submits a transaction.
 

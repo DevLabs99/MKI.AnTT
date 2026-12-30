@@ -1,7 +1,8 @@
 import { Buffer } from 'buffer'
 import { getBase58Decoder } from '@solana/kit'
 import { PublicKey, SystemProgram, TransactionInstruction, VersionedTransaction } from '@solana/web3.js'
-import { cluster, rpc, validateWallet, type Wallet } from './client.ts'
+import { assertLocation } from './networks.ts'
+import { devnet, validateWallet, type Client, type Wallet } from './client.ts'
 import { pk, walletAddress, message } from './venue.ts'
 import { header, link, recordProgram, pack, unpack, as64, bytes } from './record.ts'
 import { type Profile } from './profile.ts'
@@ -20,7 +21,7 @@ export type Upload = {
   payload: Uint8Array
   digest: string
 }
-async function read(address: string, commitment: 'confirmed' | 'finalized' = 'finalized') {
+async function read({ rpc }: Client, address: string, commitment: 'confirmed' | 'finalized' = 'finalized') {
   const { value: v } = await rpc('getAccountInfo', [
     address,
     { commitment, encoding: 'base64', dataSlice: { offset: 0, length: 10241 } },
@@ -31,16 +32,18 @@ async function read(address: string, commitment: 'confirmed' | 'finalized' = 'fi
   return bytes(v.data[0])
 }
 const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i])
-export async function uploadPlan(actor: string, p: Profile): Promise<Upload> {
+export async function uploadPlan(actor: string, p: Profile, client: Client = devnet): Promise<Upload> {
+  const { chain, main, rpc, cluster, readiness } = client
   const payer = pk(walletAddress(actor)),
     payload = pack(p),
     digest = await sha(payload),
     seed = digest.slice(0, 32)
   const key = await PublicKey.createWithSeed(payer, seed, owner),
     record = String(key),
-    uri = link(key.toBytes())
-  await cluster()
-  const existing = await read(record)
+    uri = link(key.toBytes(), chain.name)
+  if (main) await readiness()
+  else await cluster()
+  const existing = await read(client, record)
   const steps: Step[] = []
   const space = header + payload.length
   const deposit = existing
@@ -113,13 +116,13 @@ export async function uploadPlan(actor: string, p: Profile): Promise<Upload> {
   }
   const { value: sol } = await rpc('getBalance', [actor, { commitment: 'confirmed' }])
   if (!Number.isSafeInteger(sol) || sol < deposit + 5000 * steps.length + 22000000)
-    throw Error('Add free devnet SOL to cover the image deposit, fees and token creation.')
+    throw Error('Add ' + chain.name + ' SOL to cover the image deposit, fees and token creation.')
   return result()
 }
 function encoded(tx: VersionedTransaction) {
   return as64(tx.serialize())
 }
-async function confirmed(sigs: string[], final = false) {
+async function confirmed({ rpc }: Client, sigs: string[], final = false) {
   if (!sigs.length) return
   for (let n = 0; n < 36; n++) {
     const { value } = await rpc('getSignatureStatuses', [sigs, { searchTransactionHistory: true }])
@@ -135,12 +138,20 @@ async function confirmed(sigs: string[], final = false) {
   }
   throw Error('Record confirmation is pending. Recheck the same details to resume.')
 }
-export async function upload(plan: Upload, profile: Profile, w: Wallet, progress: (s: string) => void) {
+export async function upload(
+  plan: Upload,
+  profile: Profile,
+  w: Wallet,
+  progress: (s: string) => void,
+  client: Client = devnet,
+) {
+  const { rpc, cluster, chain, main, readiness } = client
   const check = () => {
+    assertLocation(chain.name, chain.route)
     if (String(w.publicKey) !== plan.actor) throw Error('Reconnect the wallet that reviewed the upload.')
   }
   check()
-  const next = await uploadPlan(plan.actor, profile)
+  const next = await uploadPlan(plan.actor, profile, client)
   if (
     next.digest !== plan.digest ||
     next.uri !== plan.uri ||
@@ -159,16 +170,18 @@ export async function upload(plan: Upload, profile: Profile, w: Wallet, progress
     as64(txs[0].message.serialize()),
     { commitment: 'confirmed' },
   ])
-  if (fee !== 5000) throw Error('The devnet base fee changed. Nothing sent.')
+  if (fee !== 5000) throw Error('The base fee changed. Nothing sent.')
   const fresh = async () => {
     check()
     const n = await rpc('getBlockHeight', [{ commitment: 'confirmed' }])
     if (!Number.isSafeInteger(n) || n + 6 >= lastValidBlockHeight)
       throw Error('Upload approval expired. Retry with the same artwork to resume.')
   }
-  progress('Review ' + steps.length + ' devnet record transaction' + (steps.length > 1 ? 's' : ''))
+  progress(
+    'Review ' + steps.length + ' ' + chain.name + ' record transaction' + (steps.length > 1 ? 's' : ''),
+  )
   const approved: VersionedTransaction[] = []
-  if (txs.length > 1 && w.signAllTransactions) approved.push(...(await w.signAllTransactions(txs)))
+  if (!main && txs.length > 1 && w.signAllTransactions) approved.push(...(await w.signAllTransactions(txs)))
   else
     for (const [n, tx] of txs.entries()) {
       check()
@@ -177,7 +190,8 @@ export async function upload(plan: Upload, profile: Profile, w: Wallet, progress
     }
   if (approved.length !== txs.length) throw Error('Incomplete wallet response. Nothing sent.')
   for (const [i, tx] of approved.entries()) await validateWallet(w, { actor, wire: wires[i] }, tx)
-  await cluster()
+  if (main) await readiness()
+  else await cluster()
   const send = async (n: number) => {
     check()
     const tx = approved[n],
@@ -194,7 +208,7 @@ export async function upload(plan: Upload, profile: Profile, w: Wallet, progress
   if (steps[0].kind === 'create') {
     progress('Creating artwork record')
     await fresh()
-    await confirmed([await send(i++)])
+    await confirmed(client, [await send(i++)])
   }
   while (i < last) {
     await fresh()
@@ -206,10 +220,10 @@ export async function upload(plan: Upload, profile: Profile, w: Wallet, progress
       if (r.status === 'rejected') throw r.reason
       return r.value
     })
-    await confirmed(submitted)
+    await confirmed(client, submitted)
   }
   if (!next.deposit || last > 0) {
-    const recordBytes = await read(record, 'confirmed')
+    const recordBytes = await read(client, record, 'confirmed')
     const split = payload.length <= 640 ? 0 : 640 + Math.floor((payload.length - 641) / 900) * 900
     if (
       !recordBytes ||
@@ -220,8 +234,8 @@ export async function upload(plan: Upload, profile: Profile, w: Wallet, progress
   }
   await fresh()
   progress('Sealing and verifying public metadata')
-  await confirmed([await send(last)], true)
-  const final = await read(record)
+  await confirmed(client, [await send(last)], true)
+  const final = await read(client, record)
   if (!final || !same(final.subarray(header), payload))
     throw Error('The uploaded bytes could not be confirmed. Recheck the upload.')
   unpack(final)
