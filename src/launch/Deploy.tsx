@@ -196,9 +196,9 @@ export default function Deploy() {
                 <>
                   <h2>Deployment verified</h2>
                   <p>Program bytes and Squads authority match at finalized slot {review.deployedSlot}.</p>
-                  {review.generation === 1 && (
+                  {review.generation === 2 && (
                     <p>
-                      <a href="#launch/mainnet/upgrade">Review 100–500 SOL upgrade ↗</a>
+                      <a href="#launch/mainnet/upgrade">Review guard v3 upgrade ↗</a>
                     </p>
                   )}
                   <a href="#launch/mainnet">

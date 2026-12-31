@@ -65,6 +65,9 @@ await page.route('**/*', async (route) => {
   }
   return route.continue()
 })
+await page.addInitScript((id) => {
+  if (location.origin === 'https://mki-antt.network') localStorage.setItem('mki.launch.mainnet.last', id)
+}, launch)
 await page.addInitScript((owner) => {
   window.calls = 0
   window.solflare = {
@@ -110,7 +113,8 @@ try {
   await fit(320)
   await snapshot('mobile')
   await fit(1360)
-  await page.goto(url + '/' + launch, { waitUntil: 'domcontentloaded' })
+  await page.getByRole('link', { name: 'My last launch ↗' }).click()
+  await page.waitForURL(url + '/' + launch)
   await page.locator('.ml-public-profile img').waitFor()
   await page.waitForFunction(() => document.querySelector('.ml-public-profile img').naturalWidth > 0)
   assert.equal(await mint.textContent(), contract)

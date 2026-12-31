@@ -309,7 +309,7 @@ export default function Upgrade() {
                 <p>SHA-256 · {build.bytes.toLocaleString('en-US')} bytes</p>
                 <code>{build.binary}</code>
                 <a
-                  href="https://github.com/DevLabs99/MKI.AnTT/tree/main/native/launch-guard"
+                  href="https://github.com/DevLabs99/MKI.AnTT/tree/main/native/launch-opening"
                   target="_blank"
                   rel="noreferrer"
                 >

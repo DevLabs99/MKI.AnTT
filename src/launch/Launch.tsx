@@ -621,6 +621,11 @@ function LaunchScreen({ route }: { route: string }) {
                   : 'Check unavailable'}
             </span>
             {main && <span className="ml-real">Mainnet · real SOL</span>}
+            {main && !sig && /^[1-9A-HJ-NP-Za-km-z]{80,90}$/.test(last) && (
+              <a href={blocked ? undefined : base + '/' + last} aria-disabled={blocked}>
+                My last launch ↗
+              </a>
+            )}
             <button
               disabled={blocked}
               aria-label={'Refresh ' + network}
@@ -1331,7 +1336,7 @@ function LaunchScreen({ route }: { route: string }) {
                     </button>
                   </>
                 )}
-                {last && (
+                {last && (!main || (!!sig && sig !== last)) && (
                   <button disabled={blocked} onClick={() => switchReport(last)}>
                     Check my last launch ↗
                   </button>
