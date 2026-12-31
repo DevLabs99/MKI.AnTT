@@ -5,6 +5,7 @@ import * as sq from '@sqds/multisig'
 import { SystemProgram, VersionedTransaction } from '@solana/web3.js'
 import { getTransactionDecoder, getBase58Decoder } from '@solana/kit'
 import { FailedTransactionMetadata } from '../lab/node_modules/litesvm/dist/index.js'
+import { launchRpc } from '../src/launch/gateway.ts'
 import { mainnet } from '../src/launch/client.ts'
 import pins from '../src/launch/mainnet.json' with { type: 'json' }
 import { pk } from '../src/launch/venue.ts'
@@ -138,10 +139,50 @@ export async function checkOpeningClient(vm, user, guard, mint) {
   }
   const saved = globalThis.fetch
   const failures = []
+  const unsigned = [],
+    signed = [],
+    fees = []
+  let interruptSigned = true,
+    rejectPreview = false
+  const origin = 'https://mki-antt.network'
+  const provider = 'https://mainnet.helius-rpc.com/?api-key=offline'
+  globalThis.window = { location: { origin, hash: '#launch/mainnet' } }
+  let primary = 0,
+    sent = 0
   globalThis.fetch = async (_url, opts) => {
     const { method, params, id } = JSON.parse(opts.body)
+    if (String(_url) === mainnet.chain.url) {
+      primary++
+      assert.equal(method, 'getGenesisHash')
+      return new Response(null, { status: 403 })
+    }
+    if (String(_url) === origin + '/api/launch-rpc') {
+      const headers = new Headers(opts.headers)
+      headers.set('origin', origin)
+      const r = await launchRpc(new Request(_url, { ...opts, headers }), provider)
+      if (!r.ok)
+        console.error('Relay rejected', method, r.status, JSON.stringify(params.at(-1))?.slice(0, 80))
+      return r
+    }
+    assert.equal(String(_url), provider)
+    if (method === 'sendTransaction') {
+      sent++
+      assert.equal(params[1].maxRetries, 0)
+    }
     try {
-      return Response.json({ jsonrpc: '2.0', id, result: stub(method, params) })
+      const respond = (result) => Response.json({ jsonrpc: '2.0', id, result })
+      if (method === 'getLatestBlockhash') assert.equal(params[0].commitment, 'finalized')
+      if (method === 'simulateTransaction') {
+        const history = params[1].sigVerify ? signed : unsigned
+        history.push(params)
+        if (params[1].sigVerify ? interruptSigned : unsigned.length === 1 || rejectPreview)
+          return respond({ value: { err: 'BlockhashNotFound' } })
+      }
+      if (method === 'getFeeForMessage') {
+        fees.push(params)
+        if (fees.length === 1) return respond({ value: null })
+      }
+      return respond(stub(method, params))
     } catch (err) {
       failures.push(err)
       return Response.json({ jsonrpc: '2.0', id, error: { message: err.message } })
@@ -161,14 +202,37 @@ export async function checkOpeningClient(vm, user, guard, mint) {
     const setup = await mainnet.prepare(spec, who, undefined, mint, 500000000n)
     assert.equal(setup.action, 'Configure')
     assert.equal(setup.terms.mint, String(mint.publicKey))
-    const config = await mainnet.signSend(setup, wallet, () => {})
+    assert.equal(unsigned.length, 2)
+    assert.deepEqual(unsigned[0], unsigned[1])
+    assert.equal(fees.length, 2)
+    assert.deepEqual(fees[0], fees[1])
+    await assert.rejects(
+      mainnet.signSend(setup, wallet, () => assert.fail('stale transaction submitted')),
+      /Start a fresh review/,
+    )
+    assert.equal(signed.length, 1)
+    assert.equal(records.size, 0)
+    interruptSigned = false
+    rejectPreview = true
+    await assert.rejects(mainnet.prepare(spec, who, undefined, mint, 500000000n), /Start a fresh review/)
+    assert.equal(unsigned.length, 4)
+    assert.deepEqual(unsigned[2], unsigned[3])
+    assert.equal(records.size, 0)
+    rejectPreview = false
+    const ready = await mainnet.prepare(spec, who, undefined, mint, 500000000n)
+    assert.equal(ready.action, 'Configure')
+    assert.equal(ready.terms.mint, setup.terms.mint)
+    console.log(
+      'Stale hash and fee retries are bounded and byte-identical, stale signed review stopped before send',
+    )
+    const config = await mainnet.signSend(ready, wallet, () => {})
     assert.equal(await mainnet.waitFinal(config), slot)
     assert.equal(read(setup.terms.mint), null)
     assert.equal(read(setup.terms.pool), null)
     const plan = await mainnet.prepare(spec, who, undefined, mint, 500000000n)
     assert.equal(plan.action, 'Launch')
-    assert.equal(plan.hash, setup.hash)
-    assert.equal(plan.terms.config, setup.terms.config)
+    assert.equal(plan.hash, ready.hash)
+    assert.equal(plan.terms.config, ready.terms.config)
     assert.equal(plan.terms.mint, setup.terms.mint)
     const retry = await mainnet.prepare(spec, who, undefined, mint, 500000000n)
     assert.equal(retry.hash, plan.hash)
@@ -187,10 +251,12 @@ export async function checkOpeningClient(vm, user, guard, mint) {
     entry.uiTokenAmount.amount = '0'
     await assert.rejects(() => mainnet.receipt(sig), /creator purchase/)
     entry.uiTokenAmount.amount = String(plan.first.output)
+    window.location.hash += '/' + sig
     const claim = await mainnet.prepareClaim(sig, who, 'Claim pre-bond')
     assert.equal(claim.claim.amount, 10000000n)
     await mainnet.signSend(claim, wallet, () => {})
     assert.equal((await mainnet.receipt(sig)).current.creatorFees, 0n)
+    window.location.hash = '#launch/mainnet'
     const skip = await mainnet.prepare(spec, who, undefined, await testMint(), 0n)
     assert.equal(skip.action, 'Launch')
     const empty = await mainnet.receipt(await mainnet.signSend(skip, wallet, () => {}))
@@ -198,10 +264,17 @@ export async function checkOpeningClient(vm, user, guard, mint) {
     assert.equal(empty.current.quote, 0n)
     assert.equal(records.size, 4)
     assert.deepEqual(failures, [])
+    assert.equal(primary, 1)
+    assert.equal(sent, 4)
+    assert(mainnet.usingBackup)
+    console.log(
+      'Forced primary outage. Four signed transactions verified by MKI relay and executed once in the local VM.',
+    )
     console.log(
       'Local wallet flow passed setup, retry, launch with buy, receipt, tampering, claim and no-buy launch',
     )
   } finally {
+    delete globalThis.window
     globalThis.fetch = saved
   }
 }

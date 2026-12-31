@@ -212,7 +212,9 @@ export async function upload(
   client: Client = devnet,
 ) {
   const { rpc, cluster, chain, main, readiness } = client
+  const usingBackup = client.usingBackup
   const check = () => {
+    if (usingBackup !== client.usingBackup) throw Error('Connection changed. Review the upload again.')
     assertLocation(chain.name, chain.route)
     if (String(w.publicKey) !== plan.actor) throw Error('Reconnect the wallet that reviewed the upload.')
   }
@@ -233,7 +235,7 @@ export async function upload(
   if (!canSignUpload(w, steps.length)) throw Error(noBatch)
   const {
     value: { blockhash, lastValidBlockHeight },
-  } = await rpc('getLatestBlockhash', [{ commitment: 'confirmed' }])
+  } = await rpc('getLatestBlockhash', [{ commitment: main ? 'finalized' : 'confirmed' }])
   const fresh = async () => {
     check()
     const n = await rpc('getBlockHeight', [{ commitment: 'confirmed' }])
@@ -286,10 +288,11 @@ export async function upload(
   for (let i = 0; i < approved.length; i += 3) {
     await Promise.all(
       approved.slice(i, i + 3).map(async (tx, j) => {
-        const { value: fee } = await rpc('getFeeForMessage', [
-          as64(tx.message.serialize()),
-          { commitment: 'confirmed' },
-        ])
+        const { value: fee } = await rpc(
+          'getFeeForMessage',
+          [as64(tx.message.serialize()), { commitment: 'confirmed' }],
+          next.digest.slice(0, 32),
+        )
         if (fee !== quotes[i + j])
           throw Error('An upload fee changed. Nothing sent. Review the profile again.')
       }),
@@ -304,10 +307,19 @@ export async function upload(
     check()
     const tx = approved[n],
       sig = getBase58Decoder().decode(tx.signatures[0])
-    const id = await rpc('sendTransaction', [
-      encoded(tx),
-      { encoding: 'base64', skipPreflight: false, preflightCommitment: 'confirmed', maxRetries: 3 },
-    ])
+    const id = await rpc(
+      'sendTransaction',
+      [
+        encoded(tx),
+        {
+          encoding: 'base64',
+          skipPreflight: false,
+          preflightCommitment: 'confirmed',
+          maxRetries: usingBackup ? 0 : 3,
+        },
+      ],
+      next.digest.slice(0, 32),
+    )
     if (id !== sig) throw Error('Record receipt mismatch.')
     return sig
   }

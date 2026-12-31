@@ -95,7 +95,13 @@ export function checkOrder(r: Receipt, actor: string, before: bigint, order: Ord
       throw Error('Choose a smaller amount or fill the remaining reserve.')
   }
 }
-export async function swapInstructions(r: Receipt, actor: string, before: bigint, order: Order) {
+export async function swapInstructions(
+  r: Receipt,
+  actor: string,
+  before: bigint,
+  order: Order,
+  endpoint?: string,
+) {
   checkOrder(r, actor, before, order)
   const { terms: t, current: c } = r
   const chain = t.cluster === networks.mainnet.genesis ? networks.mainnet : networks.devnet
@@ -103,7 +109,7 @@ export async function swapInstructions(r: Receipt, actor: string, before: bigint
   const amountIn = order.input,
     buy = order.side === 'Buy'
   const payer = k.createNoopSigner(walletAddress(actor)),
-    connection = k.createSolanaRpc(chain.url)
+    connection = k.createSolanaRpc(endpoint ?? chain.url)
   const mint = k.address(t.mint)
   const budget = [
     ComputeBudgetProgram.setComputeUnitLimit({ units: 450000 }),

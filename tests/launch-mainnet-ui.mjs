@@ -14,9 +14,10 @@ const browser = await chromium.launch({
   args: ['--disable-gpu'],
 })
 const page = await browser.newPage({ viewport: { width: 1340, height: 980 } })
-page.setDefaultTimeout(55000)
+page.setDefaultTimeout(95000)
 const errors = [],
   requests = []
+let simulateOutage = local ? 4 : 0
 let laggedRead,
   recovered = false
 page.on('pageerror', (e) => errors.push(e.message))
@@ -29,6 +30,11 @@ await page.route('**/*', async (route) => {
   if (req.method() === 'POST') {
     const body = req.postDataJSON()
     requests.push(body.method)
+    if (local && url === root + 'api/launch-rpc') return route.fulfill({ status: 503, body: '' })
+    if (body.method === 'getGenesisHash' && simulateOutage > 0) {
+      simulateOutage--
+      return route.fulfill({ status: 403, body: 'Service temporarily unavailable' })
+    }
     if (body.method === 'getMultipleAccounts') {
       assert(body.params[0].length <= 10, 'Public mainnet RPC limits account reads to ten')
     }
@@ -106,6 +112,12 @@ const snapshot = async (name) => page.screenshot({ path: '.build/' + name + '.pn
 try {
   await page.goto(root + '#launch/mainnet', { waitUntil: 'domcontentloaded' })
   await page.getByText('Mainnet · real SOL', { exact: true }).waitFor()
+  if (local) {
+    await page.getByText(/mainnet connection is temporarily unavailable/).waitFor()
+    assert.equal(simulateOutage, 0)
+    assert(!requests.includes('simulateTransaction'))
+    assert(!requests.includes('sendTransaction'))
+  }
   await page
     .getByText(/Mainnet activation pending|Guard verified/)
     .first()

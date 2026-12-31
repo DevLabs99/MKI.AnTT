@@ -29,6 +29,7 @@ import { recordProgram, unpack, header } from '../src/launch/record.ts'
 import { uploadPlan } from '../src/launch/upload.ts'
 import { blank } from '../src/launch/profile.ts'
 import { checkBinary } from '../src/launch/mainnet.ts'
+import { checkTransaction } from '../src/launch/relay-policy.ts'
 import { testMint } from './launch-mint.mjs'
 import { openingOrder } from '../src/launch/creator.ts'
 const opening = process.argv.includes('--opening')
@@ -119,12 +120,25 @@ function acc(addr) {
   return a?.exists ? { owner: pk(a.programAddress), data: a.data } : null
 }
 const dec = k.getTransactionDecoder()
+const proofs = new Map()
 async function execute(ixs, signers = [], shouldFail = false, failureProgram = PROGRAM) {
   const tx = message(who, ixs, vm.latestBlockhash())
   tx.sign([user, ...signers.filter((x) => x.secretKey)])
   for (const s of signers.filter((x) => !x.secretKey)) {
     const [sig] = await s.signTransactions([dec.decode(tx.serialize())])
     tx.addSignature(pk(s.address), sig[s.address])
+  }
+  if (opening && !shouldFail && !ixs.some((x) => String(x.programId) === recordProgram)) {
+    const wire = Buffer.from(tx.serialize()).toString('base64')
+    const last = ixs.at(-1)
+    const h = new Headers()
+    if (String(last.programId) === PROGRAM) {
+      const mint = String(last.keys[3].pubkey)
+      proofs.set(mint, { sig: k.getBase58Decoder().decode(tx.signatures[0]), wire })
+    }
+    const proof = tx.message.staticAccountKeys.map((key) => proofs.get(String(key))).find(Boolean)
+    if (proof) h.set('x-mki-launch', proof.sig)
+    await checkTransaction('sendTransaction', [wire], h, async () => proof.wire)
   }
   const result = vm.sendTransaction(dec.decode(tx.serialize()))
   const failed = result instanceof FailedTransactionMetadata

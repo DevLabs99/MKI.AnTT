@@ -82,12 +82,13 @@ export async function claimInstructions(
   actor: string,
   action: ClaimAction,
   holding: Account | null,
+  endpoint: string = networks.mainnet.url,
 ) {
   const t = r.terms
   if (t.version < 2 || t.cluster !== networks.mainnet.genesis || actor !== t.creator)
     throw Error('Connect the original creator wallet to claim rewards.')
   const payer = k.createNoopSigner(walletAddress(actor))
-  const rpc = k.createSolanaRpc(networks.mainnet.url)
+  const rpc = k.createSolanaRpc(endpoint)
   const before = tokens(holding, actor, t.mint)
   const signers: k.KeyPairSigner[] = []
   const claim: Claim = { amount: 0n, before, createsAccount: !holding }

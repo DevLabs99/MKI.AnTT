@@ -10,6 +10,9 @@ const launch = '3L1G1CVAvRBkmFpCNrZGki35aisWAhR4qZ8bHPL9tGDMEzcYevGLd98Fm8Twyobo
 const creator = '8QMS3he8dRAXDAJj3aeiGVmQzBfLisXvdqvZa22DGgAV'
 const contract = 'DAJkG4hVNHzNYTBM9LATbZXx5Y74A5FwRYre4MY7oi1G'
 const local = process.env.MKI_LIVE !== '1'
+const force = !local && process.env.MKI_FORCE_FALLBACK === '1'
+const relay = site + 'api/launch-rpc'
+const through = []
 const server = local
   ? await preview({ preview: { host: '127.0.0.1', port: 4161, strictPort: true } })
   : null
@@ -35,10 +38,19 @@ await page.route('**/*', async (route) => {
     const ok =
       body.method?.startsWith('get') ||
       (body.method === 'simulateTransaction' && body.params[1].sigVerify === false)
-    if (!ok || ![networks.mainnet.url, networks.mainnet.backup].includes(new URL(u).origin)) {
+    if (
+      !ok ||
+      (u !== relay && ![networks.mainnet.url, networks.mainnet.backup].includes(new URL(u).origin))
+    ) {
       blocked.push(body.method)
       return route.abort()
     }
+    if (u === relay) {
+      if (local) return route.fulfill({ status: 503, body: '' })
+      through.push(body.method)
+      return route.continue()
+    }
+    if (force) return route.fulfill({ status: 403, body: 'Test public RPC outage' })
     if (process.env.MKI_RELAY === '1') {
       const r = await fetch(u, {
         method: 'POST',
@@ -93,7 +105,8 @@ mkdirSync('.build', { recursive: true })
 const snapshot = (name) => page.screenshot({ path: '.build/opening-' + name + '.png', fullPage: true })
 try {
   await page.goto(url, { waitUntil: 'domcontentloaded' })
-  await text('Guard verified').waitFor()
+  await text('Guard verified').waitFor({ timeout: 95000 })
+  if (force) await text('Helius backup').waitFor()
   await button('Solflare').click()
   const mint = page.locator('.ml-mint code')
   await page.locator('.ml-mint code,.ml-mint button').first().waitFor({ timeout: 120000 })
@@ -113,6 +126,26 @@ try {
   await fit(320)
   await snapshot('mobile')
   await fit(1360)
+  // Opt in only when this public fixture still has enough SOL for both unsigned previews.
+  if (process.env.MKI_LAUNCH_REVIEW === '1') {
+    assert.equal(await button('Awaiting guard upgrade').count(), 0)
+    for (const input of ['0.5', '']) {
+      await page.getByLabel(/Creator first buy/).fill(input)
+      const simulate = button('Simulate mainnet launch')
+      assert(await simulate.isEnabled())
+      await simulate.click()
+      const title = input ? '1. Set up the curve' : 'Review launch'
+      await text(title).or(page.getByRole('alert')).first().waitFor({ timeout: 75000 })
+      const pane = page.locator('.ml-live')
+      assert(await text(title).isVisible(), await pane.innerText())
+      assert.equal(await pane.locator('.ml-mint code').textContent(), address)
+      assert(await button('Sign & send to mainnet').isDisabled())
+      if (input) await text('Creator receives').waitFor()
+      await button('Discard').click()
+      assert.equal(await mint.textContent(), address)
+    }
+    console.log('Mainnet accepted unsigned creator setup and no-buy launch with the same displayed mint')
+  }
   await page.getByRole('link', { name: 'My last launch ↗' }).click()
   await page.waitForURL(url + '/' + launch)
   await page.locator('.ml-public-profile img').waitFor()
@@ -137,6 +170,13 @@ try {
   assert(await claim.isDisabled())
   assert.equal(await page.evaluate(() => window.calls), 0)
   assert.deepEqual(blocked, [])
+  if (force) {
+    for (const method of ['getGenesisHash', 'getMultipleAccounts', 'getTransaction'])
+      assert(through.includes(method), method)
+    if (process.env.MKI_LAUNCH_REVIEW === '1')
+      assert(through.filter((m) => m === 'simulateTransaction').length >= 2)
+  }
+  if (through.length) console.log('Backup calls', through.length, Array.from(new Set(through)))
   assert.deepEqual(errors, [])
   console.log(
     'MKi generation, copy, edit stability, 30 SOL, PINGA profile, creator access and mobile widths verified',

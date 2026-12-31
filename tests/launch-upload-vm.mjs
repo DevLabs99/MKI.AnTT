@@ -9,6 +9,7 @@ import { checkProtection, payerProtection, protection } from '../src/launch/oper
 import { blank } from '../src/launch/profile.ts'
 import { recordProgram, unpack } from '../src/launch/record.ts'
 import { upload, uploadPlan } from '../src/launch/upload.ts'
+import { checkTransaction } from '../src/launch/relay-policy.ts'
 import { message } from '../src/launch/venue.ts'
 
 globalThis.fetch = () => {
@@ -38,7 +39,11 @@ let singles = 0,
 const client = {
   ...mainnet,
   readiness: async () => {},
-  rpc: async (method, [v, opts]) => {
+  rpc: async (method, [v, opts], seed) => {
+    if (['getFeeForMessage', 'sendTransaction'].includes(method)) {
+      const headers = new Headers({ 'x-mki-record': seed })
+      await checkTransaction(method, [v, opts], headers, async () => assert.fail('Not a market request'))
+    }
     switch (method) {
       case 'getAccountInfo': {
         const a = vm.getAccount(v)

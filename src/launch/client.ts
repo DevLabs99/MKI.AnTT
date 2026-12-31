@@ -36,6 +36,12 @@ import { tokenAccount, tokens, maxBuy, swapInstructions, type Order, type Trade 
 import { openingOrder, configId, type FirstOrder } from './creator.ts'
 import { suffix } from './mint.ts'
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
+// This class is only used for public data reads. It never authorizes a wallet or transaction retry.
+export class LaunchReadUnavailable extends Error {
+  constructor() {
+    super('The mainnet connection is temporarily unavailable. Select Refresh to check again.')
+  }
+}
 export type Wallet = {
   publicKey: { toString: () => string } | null
   connect: () => Promise<unknown>
@@ -60,6 +66,7 @@ export type Plan = {
   compute: number
   balance: number
   route?: string
+  usingBackup: boolean
   trade?: Trade
   claim?: Claim
   deposit?: number
@@ -173,43 +180,74 @@ export function launchClient(network: Network) {
     }
     return method === 'getGenesisHash' ? genesis : read(method, params)
   }
-  async function rpc(method: string, params: unknown[] = []): Promise<any> {
+  const gateway = 'https://mki-antt.network/api/launch-rpc'
+  let endpoint: string = url
+  // A tab can promote a verified backup on an availability failure only. A caller
+  // cannot supply the endpoint. Do not switch on a chain mismatch or program error.
+  const canPromote = () =>
+    main &&
+    endpoint === url &&
+    typeof window !== 'undefined' &&
+    window.location?.origin === 'https://mki-antt.network' &&
+    /^#launch\/mainnet(?:\/|$)/.test(window.location.hash) &&
+    window.self === window.top
+  const post = (target: string, method: string, params: unknown[], recordSeed?: string) => {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+    if (
+      target === gateway &&
+      ['getFeeForMessage', 'simulateTransaction', 'sendTransaction'].includes(method)
+    ) {
+      const sig = /^#launch\/mainnet\/([1-9A-HJ-NP-Za-km-z]{80,90})$/.exec(window.location.hash)?.[1]
+      if (sig) headers['x-mki-launch'] = sig
+      if (recordSeed) headers['x-mki-record'] = recordSeed
+    }
+    return fetch(target, {
+      method: 'POST',
+      headers,
+      credentials: 'omit',
+      cache: 'no-store',
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+      signal: AbortSignal.timeout(15500),
+      redirect: 'error',
+    })
+  }
+  async function rpc(method: string, params: unknown[] = [], recordSeed?: string): Promise<any> {
+    const pageRead = main && ['getGenesisHash', 'getMultipleAccounts', 'getTransaction'].includes(method)
+    const safe =
+      publicReads.has(method) ||
+      method === 'getLatestBlockhash' ||
+      method === 'getFeeForMessage' ||
+      (method === 'simulateTransaction' &&
+        (params[1] as { sigVerify?: boolean } | undefined)?.sigVerify === false)
     for (let n = 0; n < 4; n++) {
-      let res: Response
-      try {
-        res = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-          signal: AbortSignal.timeout(15500),
-          redirect: 'error',
-        })
-      } catch {
+      const target = endpoint
+      const res = await post(target, method, params, recordSeed).catch(() => null)
+      if (!res || res.status === 403 || res.status === 429 || res.status >= 500) {
+        if (!safe)
+          throw Error(
+            label + ' RPC ' + (res?.status ?? 'unavailable') + '. Check your receipt before retrying.',
+          )
+        if (n === 0 && target === url && canPromote()) {
+          const proof = await post(gateway, 'getGenesisHash', []).catch(() => null)
+          if (proof?.ok) {
+            const p = await proof.json()
+            if (p.id !== 1 || p.jsonrpc !== '2.0' || p.error || p.result !== genesis)
+              throw Error('Backup network could not be verified. No transaction sent.')
+            endpoint = gateway
+            if (method === 'getGenesisHash') return genesis
+            continue
+          }
+        }
         if (n < 2 && publicReads.has(method) && !(main && method === 'getGenesisHash')) {
           try {
             return await readPublic(method, params)
           } catch {
-            /* Retry the primary. */
+            /* Keep the original commitment and slot on retry. */
           }
         }
-        if (n === 3 || method === 'sendTransaction')
-          throw Error(label + ' RPC unavailable. Check your receipt before retrying.')
+        if (n === 3 && pageRead) throw new LaunchReadUnavailable()
+        if (n === 3) throw Error(label + ' RPC unavailable. Check your receipt before retrying.')
         await pause(500 * (n + 1))
-        continue
-      }
-      if (
-        (res.status === 429 || res.status === 403 || res.status >= 500) &&
-        n < 3 &&
-        method !== 'sendTransaction'
-      ) {
-        if (n < 2 && publicReads.has(method) && !(main && method === 'getGenesisHash')) {
-          try {
-            return await readPublic(method, params)
-          } catch {
-            /* Retry the primary. */
-          }
-        }
-        await pause(1000 * (n + 1))
         continue
       }
       if (!res.ok) throw Error(label + ' RPC ' + res.status + '. Please try again later.')
@@ -315,18 +353,20 @@ export function launchClient(network: Network) {
           ? 'This wallet needs SOL for mainnet fees.'
           : 'This wallet needs free devnet SOL. Never use mainnet funds.',
       )
+    // A finalized hash avoids using the leading edge of an RPC pool for the review.
+    // Keep the actual simulation, fee quote and preflight on confirmed state.
     const { blockhash, lastValidBlockHeight: expiry } = (
-      await rpc('getLatestBlockhash', [{ commitment: 'confirmed' }])
+      await rpc('getLatestBlockhash', [{ commitment: main ? 'finalized' : 'confirmed' }])
     ).value
     const tx = message(actor, ixs, blockhash),
       wire = encode(tx)
     const report = await simulate(wire, actor, terms, action, false, trade, claim, first)
-    const fee = (
-      await rpc('getFeeForMessage', [
-        Buffer.from(tx.message.serialize()).toString('base64'),
-        { commitment: 'confirmed' },
-      ])
-    ).value
+    const feeRequest = [Buffer.from(tx.message.serialize()).toString('base64'), { commitment: 'confirmed' }]
+    let { value: fee } = await rpc('getFeeForMessage', feeRequest)
+    if (main && fee === null) {
+      await pause(1200)
+      fee = (await rpc('getFeeForMessage', feeRequest)).value
+    }
     const debit = available - report.after
     const received = trade ? checkSwapResult(trade, report.tokensAfter, debit, fee) : undefined
     if (
@@ -359,6 +399,7 @@ export function launchClient(network: Network) {
       debit,
       expiry,
       compute: report.compute,
+      usingBackup: endpoint === gateway,
       route: typeof window === 'undefined' ? undefined : window.location.hash,
       balance: available,
       trade,
@@ -376,7 +417,7 @@ export function launchClient(network: Network) {
     first?: Plan['first'],
   ) {
     const amm = await d.deriveDammV2PoolAddress(t.graduationConfig, k.address(t.mint), WSOL)
-    const { value: v } = await rpc('simulateTransaction', [
+    const params = [
       wire,
       {
         sigVerify,
@@ -397,7 +438,16 @@ export function launchClient(network: Network) {
           ],
         },
       },
-    ])
+    ]
+    let { value: v } = await rpc('simulateTransaction', params)
+    // A different node behind the same endpoint may not yet see this hash.
+    // Recheck only the byte-identical unsigned review. Never replace a wallet's blockhash.
+    if (main && !sigVerify && v.err === 'BlockhashNotFound') {
+      await pause(1200)
+      v = (await rpc('simulateTransaction', params)).value
+    }
+    if (v.err === 'BlockhashNotFound')
+      throw Error('The transaction blockhash is unavailable. Nothing sent. Start a fresh review.')
     if (v.err)
       throw Error(
         'Simulation rejected · ' +
@@ -560,9 +610,11 @@ export function launchClient(network: Network) {
         throw Error('Guard changed. Prepare a new launch.')
     }
     await checkVersion()
+    const reviewedEndpoint = plan.usingBackup ? gateway : url
     const route = plan.route
     const verifyPlan = () => {
       assertLocation(network, route)
+      if (endpoint !== reviewedEndpoint) throw Error('Connection changed. Start a new review.')
       if (
         plan.terms.cluster !== genesis ||
         plan.terms.guard !== PROGRAM ||
@@ -601,17 +653,18 @@ export function launchClient(network: Network) {
     await fresh()
     const wire = encode(tx),
       sig = sigOf(tx)
-    const now = await balance(plan.actor),
-      result = await simulate(
-        wire,
-        plan.actor,
-        plan.terms,
-        plan.action,
-        true,
-        plan.trade,
-        plan.claim,
-        plan.first,
-      )
+    const now = await balance(plan.actor)
+    verifyPlan()
+    const result = await simulate(
+      wire,
+      plan.actor,
+      plan.terms,
+      plan.action,
+      true,
+      plan.trade,
+      plan.claim,
+      plan.first,
+    )
     if (plan.claim) checkClaimDebit(plan.claim, result.deposit, plan.fee, now - result.after)
     if (plan.trade) {
       await recheckHoldings(plan)
@@ -627,9 +680,15 @@ export function launchClient(network: Network) {
     if (plan.action === 'Configure') await saveConfig(plan, sig)
     verifyPlan()
     save(sig)
+    verifyPlan()
     const answer = await rpc('sendTransaction', [
       wire,
-      { encoding: 'base64', skipPreflight: false, preflightCommitment: 'confirmed', maxRetries: 3 },
+      {
+        encoding: 'base64',
+        skipPreflight: false,
+        preflightCommitment: 'confirmed',
+        maxRetries: endpoint === gateway ? 0 : 3,
+      },
     ])
     if (answer !== sig) throw Error('Unexpected transaction identifier. Check the saved signature.')
     return sig
@@ -758,7 +817,7 @@ export function launchClient(network: Network) {
     const payer = k.createNoopSigner(walletAddress(actor)),
       pool = k.address(terms.pool)
     if (current.migrated) throw Error('This launch has already graduated.')
-    const client = new d.DynamicBondingCurveClient(k.createSolanaRpc(url))
+    const client = new d.DynamicBondingCurveClient(k.createSolanaRpc(endpoint))
     const budget = [
       ComputeBudgetProgram.setComputeUnitLimit({ units: 750000 }),
       ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 0 }),
@@ -803,7 +862,7 @@ export function launchClient(network: Network) {
     if (holdingsNow.wrapped) throw Error('Use a separate wallet without an existing wrapped SOL account.')
     if (order.side === 'Buy' && order.input >= BigInt(holdingsNow.sol))
       throw Error('Insufficient SOL. Leave funds for fees and account deposits.')
-    const { trade, ixs } = await swapInstructions(report, actor, holdingsNow.tokens, order)
+    const { trade, ixs } = await swapInstructions(report, actor, holdingsNow.tokens, order, endpoint)
     return review(order.side, terms, hash, actor, ixs, [], trade)
   }
   async function prepareClaim(sig: string, actor: string, action: ClaimAction) {
@@ -812,7 +871,7 @@ export function launchClient(network: Network) {
     const {
       accounts: [token],
     } = await multiple([tokenAccount(actor, terms.mint)], report.observedSlot)
-    const { claim, ixs, signers } = await claimInstructions(report, actor, action, token)
+    const { claim, ixs, signers } = await claimInstructions(report, actor, action, token, endpoint)
     return review(action, terms, hash, actor, ixs, signers, undefined, claim)
   }
   async function prepareTrade(sig: string, actor: string, order: Order) {
@@ -822,6 +881,9 @@ export function launchClient(network: Network) {
   return {
     chain,
     main,
+    get usingBackup() {
+      return endpoint === gateway
+    },
     rpc,
     cluster,
     multiple,

@@ -34,7 +34,7 @@ import {
   type Scenario,
   type LaunchSpec,
 } from './policy.ts'
-import { devnet, mainnet, type Plan, type Receipt, type Wallet } from './client.ts'
+import { devnet, mainnet, LaunchReadUnavailable, type Plan, type Receipt, type Wallet } from './client.ts'
 import { LaunchScope, useLaunch } from './context.ts'
 import { deploymentRoute, upgradeRoute, routeNetwork } from './networks.ts'
 import Deploy from './Deploy.tsx'
@@ -299,6 +299,7 @@ function LaunchScreen({ route }: { route: string }) {
   }
   const intent = queued?.sig === sig && queued.owner === owner ? queued.amount : savedBuy(sig, owner, main)
   const [status, setStatus] = useState<'Checking' | 'Verified' | 'Unavailable'>('Checking')
+  const [readFailures, countReadFailures] = useState(0)
   const [task, setTask] = useState(''),
     [error, setError] = useState(''),
     [notice, setNotice] = useState('')
@@ -369,8 +370,10 @@ function LaunchScreen({ route }: { route: string }) {
     try {
       const ready = await readiness()
       setGeneration(ready.generation)
+      countReadFailures(0)
       setStatus('Verified')
     } catch (e) {
+      countReadFailures((n) => (e instanceof LaunchReadUnavailable ? n + 1 : 0))
       setStatus('Unavailable')
       throw e
     }
@@ -382,9 +385,11 @@ function LaunchScreen({ route }: { route: string }) {
       if (location.hash === base + '/' + id) {
         show(result)
         setGeneration(result.program.generation)
+        countReadFailures(0)
         setStatus('Verified')
       }
     } catch (e) {
+      countReadFailures((n) => (e instanceof LaunchReadUnavailable ? n + 1 : 0))
       setStatus('Unavailable')
       throw e
     }
@@ -392,6 +397,7 @@ function LaunchScreen({ route }: { route: string }) {
   useEffect(() => {
     const oldTitle = document.title
     document.title = '[MKI.Launch] · Solana ' + network
+    countReadFailures(0)
     let cancelled = false
     reset()
     show(undefined)
@@ -417,6 +423,17 @@ function LaunchScreen({ route }: { route: string }) {
       document.title = oldTitle
     }
   }, [sig])
+  // Only reconnect the public page. Do not restart uploads, reviews or wallet actions.
+  useEffect(() => {
+    if (!main || status !== 'Unavailable' || blocked || plan || readFailures < 1 || readFailures > 2) return
+    const timer = window.setTimeout(
+      () => {
+        if (location.hash === route) void run('Rechecking mainnet', () => (sig ? inspect(sig) : check()))
+      },
+      readFailures === 1 ? 12000 : 35000,
+    )
+    return () => window.clearTimeout(timer)
+  }, [main, route, sig, status, blocked, plan, readFailures])
   useEffect(() => {
     if (plan || (error && owner))
       reviewPane.current?.scrollIntoView({ behavior: 'instant', block: 'nearest' })
@@ -621,6 +638,7 @@ function LaunchScreen({ route }: { route: string }) {
                   : 'Check unavailable'}
             </span>
             {main && <span className="ml-real">Mainnet · real SOL</span>}
+            {main && mainnet.usingBackup && <span>Helius backup</span>}
             {main && !sig && /^[1-9A-HJ-NP-Za-km-z]{80,90}$/.test(last) && (
               <a href={blocked ? undefined : base + '/' + last} aria-disabled={blocked}>
                 My last launch ↗
