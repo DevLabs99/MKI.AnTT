@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, Check, ImagePlus, Link2, Upload, Trash2 } from 'lucide-react'
 import { picture, readProfile, isProfile, type Details, type Profile } from './profile.ts'
 import { sol } from './policy.ts'
-import { uploadPlan, upload, type Upload as UploadPlan } from './upload.ts'
+import { canSignUpload, uploadPlan, upload, type Upload as UploadPlan } from './upload.ts'
 import { useLaunch } from './context.ts'
 import type { Wallet } from './client.ts'
 
@@ -200,6 +200,7 @@ export function ProfileUpload({
   const [plan, show] = useState<UploadPlan>(),
     [error, alert] = useState(''),
     [task, note] = useState('')
+  const supported = !plan || canSignUpload(wallet, plan.steps.length)
   const inFlight = useRef(false)
   const title = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -216,7 +217,7 @@ export function ProfileUpload({
     owner,
   ])
   const run = async () => {
-    if (!wallet || locked || invalid || inFlight.current) return
+    if (!wallet || !supported || locked || invalid || inFlight.current) return
     inFlight.current = true
     working(true)
     alert('')
@@ -262,17 +263,28 @@ export function ProfileUpload({
             Only upload content you can share.
           </p>
           {plan && (
-            <div className="ml-public-review">
+            <div className="ml-public-review" role="region" aria-label="Upload summary">
+              <span className="ml-batch">
+                <strong>1 wallet request</strong>
+                {plan.steps.length} transaction{plan.steps.length === 1 ? '' : 's'}
+              </span>
               <span>
                 Record deposit <strong>{sol(BigInt(plan.deposit))} SOL</strong>
               </span>
               <span>
-                {plan.steps.length} transaction{plan.steps.length === 1 ? '' : 's'}{' '}
-                <strong>{sol(BigInt(plan.fee))} SOL fees</strong>
+                Base fees <strong>{sol(BigInt(plan.fee))} SOL</strong>
               </span>
+              {client.main && (
+                <span>
+                  Priority fees <strong>Up to {sol(BigInt(plan.maxFee - plan.fee))} SOL</strong>
+                </span>
+              )}
               <span>
-                Total {client.main ? 'mainnet' : 'test'} SOL{' '}
-                <strong>{sol(BigInt(plan.fee + plan.deposit))}</strong>
+                {client.main ? 'Maximum total' : 'Total test SOL'}
+                <strong>
+                  {sol(BigInt(plan.maxFee + plan.deposit))}
+                  {client.main ? ' SOL' : ''}
+                </strong>
               </span>
               <details>
                 <summary>Review record and links</summary>
@@ -281,24 +293,46 @@ export function ProfileUpload({
                   <p key={i}>{s}</p>
                 ))}
               </details>
-              <p>
-                Approve the upload in your wallet. Creating the token is a separate step. If interrupted,
-                retry with the same profile.
-              </p>
+              {supported ? (
+                <p>
+                  {client.main && 'Your wallet can add a priority fee within the maximum shown. '}
+                  {plan.steps.length > 1 && 'All parts are signed together and sent in stages. '}
+                  Retry with the same profile to resume. Token creation is separate.
+                </p>
+              ) : (
+                <p className="ml-error" role="alert">
+                  This wallet cannot sign the upload together. Connect a batch-capable Solflare or Phantom
+                  wallet. Nothing sent.
+                </p>
+              )}
             </div>
+          )}
+          {task && (
+            <p role="status" className="ml-caption">
+              {task}
+            </p>
           )}
           {error && (
             <p className="ml-error" role="alert">
               {error}
             </p>
           )}
-          <button type="button" disabled={!owner || locked || invalid || !!task} onClick={() => void run()}>
-            {task ||
-              (!owner
+          <button
+            type="button"
+            disabled={!owner || !supported || locked || invalid || !!task}
+            onClick={() => void run()}
+          >
+            {task
+              ? 'Working…'
+              : !owner
                 ? 'Connect wallet to upload'
                 : plan
-                  ? 'Sign & upload to ' + network
-                  : 'Review upload')}
+                  ? !supported
+                    ? 'Batch signing unavailable'
+                    : client.main
+                      ? 'Approve upload in wallet'
+                      : 'Sign & upload to ' + network
+                  : 'Review upload'}
           </button>
           {plan && !task && (
             <button type="button" className="ml-clear" onClick={() => show(undefined)}>

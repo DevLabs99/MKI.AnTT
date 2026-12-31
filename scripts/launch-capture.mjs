@@ -5,6 +5,7 @@ import { deriveDbcPoolAuthority, METAPLEX_PROGRAM_ID } from '@meteora-ag/dynamic
 import { DBC, DAMM, WSOL, DAMM_CONFIG, CUSTOM_CONFIG, pk, DEVNET } from '../src/launch/venue.ts'
 import { devnetConnection } from '../src/deployment.ts'
 import { networks } from '../src/launch/networks.ts'
+import { protection } from '../src/launch/operator.ts'
 import { recordProgram } from '../src/launch/record.ts'
 const main = process.argv.includes('--mainnet')
 const rpc = main ? new Connection(networks.mainnet.backup, 'finalized') : devnetConnection()
@@ -51,6 +52,23 @@ for (const [i, [n, id]] of Object.entries(programs).entries()) {
   )
     throw Error('Program changed. Capture again.')
   fs.writeFileSync(dir + n + '.so', account.data.subarray(45))
+}
+if (main) {
+  // Keep the complete program and loader state for the same protection checks as production.
+  const pd = PublicKey.findProgramAddressSync([pk(protection).toBuffer()], pk(loader))[0]
+  const snapshot = await rpc.getMultipleAccountsInfoAndContext([pk(protection), pd], {
+    commitment: 'finalized',
+    minContextSlot: context.slot,
+  })
+  fs.writeFileSync(
+    dir + 'protection.json',
+    JSON.stringify({
+      context: snapshot.context,
+      value: snapshot.value.map(
+        (a) => a && { ...a, owner: String(a.owner), data: [a.data.toString('base64'), 'base64'] },
+      ),
+    }),
+  )
 }
 console.log(
   'Captured finalized ' + (main ? 'mainnet' : 'devnet') + ' accounts and programs at',

@@ -908,6 +908,17 @@
   font-size: 12px;
   margin: 6px 0;
 }
+.ml .ml-public-review span {
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-variant-numeric: tabular-nums;
+}
+.ml .ml-public-review .ml-batch {
+  color: var(--sea);
+  margin: 14px 0 10px;
+  padding: 10px 0;
+  border-block: 1px solid #375144;
+}
 .ml .ml-public-review details {
   border-color: #375144;
 }

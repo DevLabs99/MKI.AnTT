@@ -16,7 +16,7 @@ export const protection = 'L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95'
 const protectionData = 'CJ5WEjifs4d77pEA9DpewppByFjHcAkNv3YYSuSoDk7c'
 const protectionHash = 'a89179ae024ac36aa5fc308251caa84cd0a3390ae66d8523514004a86d5148bb'
 export const maxPriority = 60_000
-const changed = 'Wallet, fee or instructions changed outside the deployment limits. Nothing submitted.'
+const changed = 'Wallet, fee or instructions changed outside the reviewed limits. Nothing submitted.'
 export async function checkProtection() {
   const {
     accounts: [program, data],
@@ -46,7 +46,7 @@ export function payerProtection(floor: number, actor = payer) {
     data,
   })
 }
-// Rebuild from our own deployment template. Byte-compare the entire serialized
+// Rebuild from our own reviewed template. Byte-compare the entire serialized
 // message, allowing only bounded compute settings and equivalent account ordering.
 export function reconstruct(
   ixs: TransactionInstruction[],
