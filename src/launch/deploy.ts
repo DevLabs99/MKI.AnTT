@@ -187,8 +187,7 @@ export function pending() {
     throw Error('Invalid local deployment receipt.')
   return { sig: String(sig), expiry: Number(expiry) }
 }
-async function reconcile() {
-  const last = pending()
+async function reconcile(last: ReturnType<typeof pending>) {
   if (!last) return 0
   const status = (await rpc('getSignatureStatuses', [[last.sig], { searchTransactionHistory: true }]))
     .value[0]
@@ -196,9 +195,11 @@ async function reconcile() {
     const height = await rpc('getBlockHeight', [{ commitment: 'finalized' }])
     if (status || !Number.isSafeInteger(height) || height <= last.expiry)
       throw Error('The last signature is pending. Check it before continuing.')
+    return 0
   }
-  localStorage.removeItem(journal)
-  return status?.slot || 0
+  if (!Number.isSafeInteger(status.slot) || status.slot <= 0)
+    throw Error('Unable to verify the finalized slot of the last submission.')
+  return status.slot as number
 }
 export async function releaseBytes() {
   const r = await fetch('/builds/launch-guard.so', {
@@ -239,10 +240,23 @@ async function feesPaid(history: { signature: string }[], completed: number) {
   }
   return total
 }
+let lastVerifiedSlot = 0
 export async function deploymentReview(bytes: Buffer, minSlot = 0) {
   await checkBinary(bytes)
   await cluster()
-  const floor = Math.max(minSlot, await reconcile())
+  const last = pending()
+  const finalized = await reconcile(last)
+  lastVerifiedSlot = Math.max(lastVerifiedSlot, minSlot, finalized)
+  const review = await readDeployment(bytes, lastVerifiedSlot)
+  // Retain the receipt through lagging account reads and fee reconciliation.
+  // A newer submission in another tab invalidates this review.
+  if (pending()?.sig !== last?.sig || review.slot < lastVerifiedSlot)
+    throw Error('Deployment state changed. Refresh and review again.')
+  lastVerifiedSlot = review.slot
+  if (last) localStorage.removeItem(journal)
+  return review
+}
+async function readDeployment(bytes: Buffer, floor: number) {
   const { deployedSlot, slot, buffer, wallet } = await mainnetState(multiple, floor)
   if (deployedSlot) return { complete: true as const, deployedSlot, slot }
   if (

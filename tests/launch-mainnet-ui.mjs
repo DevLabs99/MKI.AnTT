@@ -17,6 +17,8 @@ const page = await browser.newPage({ viewport: { width: 1340, height: 980 } })
 page.setDefaultTimeout(55000)
 const errors = [],
   requests = []
+let laggedRead,
+  recovered = false
 page.on('pageerror', (e) => errors.push(e.message))
 page.on('requestfailed', (r) =>
   console.log('request failed', r.url().split('?')[0].slice(0, 90), r.failure()?.errorText),
@@ -32,6 +34,28 @@ await page.route('**/*', async (route) => {
       (body.method === 'simulateTransaction' && body.params[1].sigVerify !== false)
     )
       return route.abort()
+    // Reproduce a lagging node on the second finalized deployment read.
+    // The review must recover without the operator refreshing or signing.
+    if (
+      page.url().endsWith('#launch/mainnet/deploy') &&
+      body.method === 'getMultipleAccounts' &&
+      body.params[1].dataSlice
+    ) {
+      if (!laggedRead) {
+        laggedRead = body
+        return route.fulfill({
+          json: {
+            id: body.id,
+            jsonrpc: '2.0',
+            error: { code: -32016, message: 'Minimum context slot has not been reached' },
+          },
+        })
+      }
+      if (!recovered) {
+        assert.deepEqual(body, laggedRead)
+        recovered = true
+      }
+    }
     if (
       process.env.MKI_RELAY === '1' &&
       ['solana-rpc.publicnode.com', 'api.mainnet-beta.solana.com', 'api.devnet.solana.com'].includes(
@@ -94,6 +118,7 @@ try {
     .getByText(/Custody verified|Deployment verified/)
     .first()
     .waitFor()
+  assert(recovered, 'The finalized read must recover at the original slot')
   await snapshot('deploy-desktop')
   for (const n of [900, 768, 390, 320]) await fit(n)
   await snapshot('deploy-mobile')

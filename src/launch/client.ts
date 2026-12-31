@@ -129,6 +129,7 @@ export function launchClient(network: Network) {
     'getGenesisHash',
     'getTransaction',
     'getMultipleAccounts',
+    'getSignaturesForAddress',
     'getAccountInfo',
     'getBalance',
     'getSignatureStatuses',
@@ -199,6 +200,23 @@ export function launchClient(network: Network) {
       }
       if (!res.ok) throw Error(label + ' RPC ' + res.status + '. Please try again later.')
       const r = await res.json()
+      // Two consecutive finalized reads can land on different nodes. Keep the
+      // original slot and commitment, and never replay a simulation or send.
+      if (
+        main &&
+        (method === 'getMultipleAccounts' || method === 'getSignaturesForAddress') &&
+        (r.error?.code === -32016 || r.error?.message === 'Minimum context slot has not been reached')
+      ) {
+        if (n === 3) {
+          try {
+            return await readPublic(method, params)
+          } catch {
+            throw Error('Solana nodes are still catching up to the required slot.')
+          }
+        }
+        await pause(500 * 2 ** n)
+        continue
+      }
       if (r.error)
         throw Error(label + ' rejected ' + method + ' · ' + String(r.error.message).slice(0, 180))
       if (r.id !== 1 || r.jsonrpc !== '2.0' || r.result === undefined)

@@ -2,10 +2,19 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { ComputeBudgetProgram, Keypair, SystemProgram, VersionedTransaction } from '@solana/web3.js'
-import { mainnet, devnet } from '../src/launch/client.ts'
+import { mainnet, devnet, launchClient } from '../src/launch/client.ts'
 import { checkAddresses, checkBinary, verifiedGuard, loader, payer } from '../src/launch/mainnet.ts'
 import { reconstruct, payerProtection, verifyOperator } from '../src/launch/operator.ts'
-import { cap, fee, estimate, checkEffect, nextStep, totalSteps, walletCost } from '../src/launch/deploy.ts'
+import {
+  cap,
+  fee,
+  estimate,
+  checkEffect,
+  nextStep,
+  totalSteps,
+  walletCost,
+  deploymentReview,
+} from '../src/launch/deploy.ts'
 import { networks, routeNetwork, assertLocation, deploymentRoute } from '../src/launch/networks.ts'
 import { defaults, reserves, supplies } from '../src/launch/policy.ts'
 import { pk, message, instructions } from '../src/launch/venue.ts'
@@ -24,6 +33,98 @@ const program = acct(Buffer.concat([Buffer.from([2, 0, 0, 0]), pk(pins.data).toB
 const programData = acct(
   Buffer.concat([Buffer.from([3, 0, 0, 0, 30, 0, 0, 0, 0, 0, 0, 0, 1]), pk(pins.vault).toBuffer(), code]),
 )
+const lag = { code: -32016, message: 'Minimum context slot has not been reached' }
+const reply = (result) => Response.json({ id: 1, jsonrpc: '2.0', result })
+const behind = () => Response.json({ id: 1, jsonrpc: '2.0', error: lag })
+test('Lagging mainnet reads retain finalized commitment, slot, header slice and history limit', async (t) => {
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const request = JSON.parse(init.body)
+    calls.push({ url, ...request })
+    if (calls.length % 2) return behind()
+    return reply(request.method === 'getMultipleAccounts' ? { context: { slot: 51 }, value: [null] } : [])
+  })
+  assert.equal((await mainnet.multiple([pins.program], 50, true)).slot, 51)
+  const opts = { minContextSlot: 51, commitment: 'finalized', limit: 200 }
+  assert.deepEqual(await mainnet.rpc('getSignaturesForAddress', [pins.buffer, opts]), [])
+  assert.equal(calls.length, 4)
+  assert.deepEqual(calls[0], calls[1])
+  assert.deepEqual(calls[2], calls[3])
+  assert.deepEqual(calls[1].params[1], {
+    commitment: 'finalized',
+    minContextSlot: 50,
+    encoding: 'base64',
+    dataSlice: { offset: 0, length: 45 },
+  })
+  assert.deepEqual(calls[3].params[1], opts)
+})
+test('Slot lag never replays a simulation or send, and stale account data fails closed', async (t) => {
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const { method } = JSON.parse(init.body)
+    calls.push([url, method])
+    return method === 'getMultipleAccounts' ? reply({ context: { slot: 49 }, value: [null] }) : behind()
+  })
+  for (const method of ['simulateTransaction', 'sendTransaction'])
+    await assert.rejects(mainnet.rpc(method, ['test', { minContextSlot: 50 }]), /rejected/)
+  await assert.rejects(mainnet.multiple([pins.program], 50), /Invalid finalized/)
+  assert.deepEqual(
+    calls,
+    ['simulateTransaction', 'sendTransaction', 'getMultipleAccounts'].map((method) => [
+      networks.mainnet.url,
+      method,
+    ]),
+  )
+})
+test('Persistent slot lag only falls back to a verified mainnet read at the same floor', async (t) => {
+  const client = launchClient('mainnet')
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const { method, params } = JSON.parse(init.body)
+    calls.push({ url, method, params })
+    if (url === networks.mainnet.url) return behind()
+    if (method === 'getGenesisHash') return reply(pins.genesis)
+    return reply({ context: { slot: 50 }, value: [null] })
+  })
+  assert.equal((await client.multiple([pins.program], 50)).slot, 50)
+  assert.equal(calls.length, 6)
+  assert.deepEqual(calls[4], { url: networks.mainnet.backup, method: 'getGenesisHash', params: [] })
+  assert.deepEqual(calls[5], { ...calls[0], url: networks.mainnet.backup })
+})
+test('Failed refresh keeps the finalized receipt and refuses a backup on the wrong chain', async (t) => {
+  const raw = JSON.stringify({ sig: '1'.repeat(88), expiry: 200 })
+  const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  const slot = Math.max(...Object.values(pins.venueSlots)) + 1
+  const reads = []
+  let removed = false
+  globalThis.window = {}
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: () => raw,
+      removeItem: () => {
+        removed = true
+      },
+    },
+  })
+  t.after(() => {
+    delete globalThis.window
+    if (storage) Object.defineProperty(globalThis, 'localStorage', storage)
+    else delete globalThis.localStorage
+  })
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const { method, params } = JSON.parse(init.body)
+    if (method === 'getGenesisHash')
+      return reply(url === networks.mainnet.url ? pins.genesis : networks.devnet.genesis)
+    if (method === 'getSignatureStatuses')
+      return reply({ value: [{ confirmationStatus: 'finalized', slot }] })
+    reads.push([url, method, params[1].minContextSlot])
+    return behind()
+  })
+  await assert.rejects(deploymentReview(code), /still catching up/)
+  assert.deepEqual(reads, Array(4).fill([networks.mainnet.url, 'getMultipleAccounts', slot]))
+  assert.equal(removed, false)
+})
 test('Mainnet is explicit, receipts, explorers and token profiles are scoped by chain', async () => {
   assert.equal(routeNetwork('#launch'), 'devnet')
   assert.equal(routeNetwork('#launch/sig'), 'devnet')
