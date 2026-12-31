@@ -8,6 +8,7 @@ import {
 } from './rewards.ts'
 import { getPoolDecoder, POOL_DISCRIMINATOR } from '@meteora-ag/cp-amm-sdk'
 import { Buffer } from 'buffer'
+import { ed25519 } from '@noble/curves/ed25519'
 import { Keypair, PublicKey, VersionedTransaction, ComputeBudgetProgram } from '@solana/web3.js'
 import * as k from '@solana/kit'
 import * as d from '@meteora-ag/dynamic-bonding-curve-sdk'
@@ -94,22 +95,20 @@ export async function validateWallet(
     throw Error(
       'Wallet, fee or instructions changed. Nothing submitted. Check that your wallet is on the selected network and review the original fee.',
     )
-  const key = await crypto.subtle.importKey(
-    'raw',
-    new Uint8Array(pk(plan.actor).toBytes()),
-    'Ed25519',
-    false,
-    ['verify'],
-  )
-  if (
-    !(await crypto.subtle.verify(
-      'Ed25519',
-      key,
-      new Uint8Array(tx.signatures[0]),
-      new Uint8Array(tx.message.serialize()),
-    ))
-  )
-    throw Error('Wallet signature missing or invalid.')
+  const actor = new Uint8Array(pk(plan.actor).toBytes())
+  const signature = new Uint8Array(tx.signatures[0])
+  const bytes = new Uint8Array(tx.message.serialize())
+  let valid: boolean
+  try {
+    const key = await crypto.subtle.importKey('raw', actor, 'Ed25519', false, ['verify'])
+    valid = await crypto.subtle.verify('Ed25519', key, signature, bytes)
+  } catch (error) {
+    // Some wallet browsers support Web Crypto but lack Ed25519. Use the
+    // verifier shipped with web3.js only when the algorithm is unavailable.
+    if (!(error instanceof DOMException) || error.name !== 'NotSupportedError') throw error
+    valid = ed25519.verify(signature, bytes, actor, { zip215: false })
+  }
+  if (!valid) throw Error('Wallet signature missing or invalid.')
 }
 export function checkSwapResult(trade: Trade, after: bigint, debit: number, fee: number) {
   const delta = after - trade.before

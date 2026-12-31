@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Keypair, PublicKey } from '@solana/web3.js'
+import { validateWallet } from '../src/launch/client.ts'
 import { networks } from '../src/launch/networks.ts'
 import { payerProtection, maxPriority } from '../src/launch/operator.ts'
 import { blank } from '../src/launch/profile.ts'
@@ -182,3 +183,32 @@ for (const [name, alter, reason] of [
     assert.equal(state.singles + state.sends, 0)
   })
 }
+
+async function signedUpload() {
+  const { client, wallet } = setup()
+  const p = await uploadPlan(actor, large, client)
+  const tx = message(actor, p.steps[0].ixs, hash)
+  const plan = { actor, wire: Buffer.from(tx.serialize()).toString('base64') }
+  tx.sign([signer])
+  return { tx, check: () => validateWallet(wallet, plan, tx) }
+}
+
+test('Wallet browsers without native Ed25519 still verify every signature', async (t) => {
+  const { tx, check } = await signedUpload()
+  t.mock.method(crypto.subtle, 'importKey', async () => {
+    throw new DOMException('Unsupported', 'NotSupportedError')
+  })
+  await check()
+  tx.signatures[0][0] ^= 1
+  await assert.rejects(check(), /signature missing or invalid/)
+})
+
+test('Native signature rejection is final, including errors unrelated to support', async (t) => {
+  const { check } = await signedUpload()
+  const verify = t.mock.method(crypto.subtle, 'verify', async () => false)
+  await assert.rejects(check(), /signature missing or invalid/)
+  verify.mock.mockImplementation(async () => {
+    throw new DOMException('Operation error', 'OperationError')
+  })
+  await assert.rejects(check(), { name: 'OperationError' })
+})
