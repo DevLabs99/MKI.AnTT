@@ -34,6 +34,9 @@ await page.route('**/*', async (route) => {
     url = req.url()
   if (req.method() === 'POST') {
     const body = req.postDataJSON()
+    // The production host also emits page analytics. Block them separately from RPC.
+    if (url === site + '__l5e/trackevents' && body?.envelope_schema_version && !body.method)
+      return route.abort()
     if (Object.hasOwn(mocks, body.method))
       return route.fulfill({ json: { id: body.id, jsonrpc: '2.0', result: mocks[body.method] } })
     if (
