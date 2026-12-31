@@ -29,6 +29,9 @@ await page.route('**/*', async (route) => {
   if (req.method() === 'POST') {
     const body = req.postDataJSON()
     requests.push(body.method)
+    if (body.method === 'getMultipleAccounts') {
+      assert(body.params[0].length <= 10, 'Public mainnet RPC limits account reads to ten')
+    }
     if (
       !/^(get[A-Z]\w+|simulateTransaction)$/.test(body.method) ||
       (body.method === 'simulateTransaction' && body.params[1].sigVerify !== false)

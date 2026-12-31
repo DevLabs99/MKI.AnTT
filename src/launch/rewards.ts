@@ -5,6 +5,7 @@ import { DynamicBondingCurveClient } from '@meteora-ag/dynamic-bonding-curve-sdk
 import {
   CpAmm,
   derivePositionAddress,
+  getAllPositionNftAccountByOwner,
   getPoolDecoder,
   getPositionDecoder,
   getUnClaimLpFee,
@@ -42,6 +43,38 @@ export function checkPoolFees(pool: Pool, t: Terms) {
     !Buffer.from(f.baseFee.baseFeeInfo.data).equals(expected)
   )
     throw Error('The DAMM v2 fee or payout mode differs from the signed terms.')
+}
+
+// The general SDK lookup can request up to 100 accounts at once. This
+// provider allows ten, including when the creator owns unrelated NFTs.
+async function creatorPositions(
+  rpc: ReturnType<typeof k.createSolanaRpc>,
+  owner: k.Address,
+  pool: k.Address,
+) {
+  const nfts = await getAllPositionNftAccountByOwner(rpc, owner)
+  const found = []
+  for (let offset = 0; offset < nfts.length; offset += 10) {
+    const group = nfts.slice(offset, offset + 10)
+    const addresses = await Promise.all(group.map((nft) => derivePositionAddress(nft.positionNft)))
+    const accounts = await k.fetchEncodedAccounts(rpc, addresses, { commitment: 'finalized' })
+    for (const [i, a] of accounts.entries()) {
+      if (
+        !a.exists ||
+        a.programAddress !== DAMM ||
+        !Buffer.from(a.data.subarray(0, 8)).equals(Buffer.from(POSITION_DISCRIMINATOR))
+      )
+        continue
+      const positionState = getPositionDecoder().decode(a.data)
+      if (positionState.pool === pool && positionState.nftMint === group[i].positionNft)
+        found.push({
+          position: addresses[i],
+          positionNftAccount: group[i].positionNftAccount,
+          positionState,
+        })
+    }
+  }
+  return found
 }
 
 export async function claimInstructions(
@@ -82,7 +115,7 @@ export async function claimInstructions(
     const cp = new CpAmm(rpc)
     const [state, positions] = await Promise.all([
       cp.fetchPoolState(r.amm),
-      cp.getUserPositionByPool(r.amm, payer.address),
+      creatorPositions(rpc, payer.address, r.amm),
     ])
     checkPoolFees(state, t)
     const locked = positions.filter(
@@ -91,8 +124,6 @@ export async function claimInstructions(
     )
     if (locked.length !== 1) throw Error('Expected one permanently locked position in the creator wallet.')
     const { position, positionState, positionNftAccount } = locked[0]
-    if (position !== (await derivePositionAddress(positionState.nftMint)))
-      throw Error('Unexpected position address.')
     const q = getUnClaimLpFee(state, positionState)
     if (q.feeTokenA !== 0n) throw Error('Unexpected non-SOL reward.')
     claim.amount = positive(q.feeTokenB)

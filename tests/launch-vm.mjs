@@ -276,6 +276,7 @@ const transport = async ({ payload: { id, method, params } }) => {
       : null
   }
   let result
+  if (method === 'getMultipleAccounts') assert(params[0].length <= 10, 'Public RPC batch limit')
   if (method === 'getAccountInfo') result = { context: { slot: 0n }, value: raw(params[0]) }
   else if (method === 'getMultipleAccounts') result = { context: { slot: 0n }, value: params[0].map(raw) }
   else if (method === 'getTokenAccountsByOwner') {
@@ -284,6 +285,16 @@ const transport = async ({ payload: { id, method, params } }) => {
     result = {
       context: { slot: 0n },
       value: all.map((pubkey) => ({ pubkey, account: raw(pubkey) })).filter((e) => e.account),
+    }
+    // Force a second position lookup batch. Only the real launch position matches.
+    const sample = result.value[0].account
+    for (let i = 0; i < 12; i++) {
+      const bytes = Buffer.from(sample.data[0], 'base64')
+      key().publicKey.toBuffer().copy(bytes, 0)
+      result.value.unshift({
+        pubkey: String(key().publicKey),
+        account: { ...sample, data: [bytes.toString('base64'), 'base64'] },
+      })
     }
   } else if (method === 'getEpochInfo') result = { epoch: 0n }
   else if (method === 'getSlot' || method === 'getBlockTime') result = 0n

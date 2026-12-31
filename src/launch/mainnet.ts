@@ -94,22 +94,10 @@ export async function mainnetState(multiple: Multiple, minContextSlot = 0) {
   const pdas = venues.map(dataAddress)
   const versions = pins.venueSlots
   const {
-    accounts: [program, data, buffer, multi, wallet, dbc, damm, fee, record, meta, custom],
+    accounts: [program, data, buffer, multi, wallet, fee, custom],
     slot,
   } = await multiple(
-    [
-      pins.program,
-      pins.data,
-      pins.buffer,
-      pins.multisig,
-      payer,
-      DBC,
-      DAMM,
-      DAMM_CONFIG,
-      recordProgram,
-      METAPLEX_PROGRAM_ID,
-      CUSTOM_CONFIG,
-    ],
+    [pins.program, pins.data, pins.buffer, pins.multisig, payer, DAMM_CONFIG, CUSTOM_CONFIG],
     Math.max(minContextSlot, ...Object.values(versions)),
   )
   // The full reviewed Squads v4 account commits to threshold, members and permissions.
@@ -130,11 +118,14 @@ export async function mainnetState(multiple: Multiple, minContextSlot = 0) {
     (await sha(custom.data)) !== pins.customConfigHash
   )
     throw Error('The DAMM v2 creator reward configuration changed.')
-  const { accounts: headers } = await multiple(pdas, slot, true)
+  // The primary RPC allows at most ten accounts per request. Read the
+  // four 36-byte executables alongside their 45-byte loader headers at the
+  // same finalized slot or later. The seven full accounts stay together.
+  const { accounts: headers } = await multiple([...venues, ...pdas], slot, true)
   for (const [i, version] of [versions.dbc, versions.damm, versions.meta, versions.record].entries()) {
-    const header = headers[i]
+    const header = headers[venues.length + i]
     if (
-      !programMatches([dbc, damm, meta, record][i], pdas[i]) ||
+      !programMatches(headers[i], pdas[i]) ||
       !header ||
       header.executable ||
       !header.owner.equals(loader) ||
