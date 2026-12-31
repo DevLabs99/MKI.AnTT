@@ -146,7 +146,13 @@ try {
     }
     console.log('Mainnet accepted unsigned creator setup and no-buy launch with the same displayed mint')
   }
-  await page.getByRole('link', { name: 'My last launch ↗' }).click()
+  // The installation test is hidden from discovery and saved shortcuts.
+  // The immutable receipt must still work for holders and creator claims.
+  assert.equal(await page.getByRole('link', { name: 'My last launch ↗' }).count(), 0)
+  assert.equal(await button('Check my last launch ↗').count(), 0)
+  await page.getByText('Find a launch', { exact: true }).click()
+  await page.getByLabel('Mainnet launch signature').fill(launch)
+  await button('Verify').click()
   await page.waitForURL(url + '/' + launch)
   await page.locator('.ml-public-profile img').waitFor()
   await page.waitForFunction(() => document.querySelector('.ml-public-profile img').naturalWidth > 0)

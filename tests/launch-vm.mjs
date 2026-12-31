@@ -29,6 +29,7 @@ import { recordProgram, unpack, header } from '../src/launch/record.ts'
 import { uploadPlan } from '../src/launch/upload.ts'
 import { blank } from '../src/launch/profile.ts'
 import { checkBinary } from '../src/launch/mainnet.ts'
+import { marketRow } from '../src/launch/explore-api.ts'
 import { checkTransaction } from '../src/launch/relay-policy.ts'
 import { testMint } from './launch-mint.mjs'
 import { openingOrder } from '../src/launch/creator.ts'
@@ -482,6 +483,19 @@ assert.equal(String(acc(amm).owner), DAMM)
 assert(poolLock(acc(amm), terms.mint, terms).fullyLocked)
 if (graduation) assert.throws(() => poolLock(acc(amm), terms.mint, { ...terms, poolFeeBps: 374 }), /fee/)
 console.log('Verified DAMM v2 pool', amm)
+if (opening) {
+  const { listing, pools } = marketRow({ terms, mint: terms.mint, amm }, [
+    acc(terms.config),
+    acc(pool),
+    acc(terms.mint),
+    acc(amm),
+  ])
+  assert.equal(listing.graduated, true)
+  assert.equal(listing.raised, listing.target)
+  assert.equal(pools.at(-1), amm)
+  assert(listing.capSol > 30)
+  console.log('Explore switched to DAMM v2 at graduation with 100% progress')
+}
 
 if (main) {
   const second = await launch({

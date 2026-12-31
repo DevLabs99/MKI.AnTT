@@ -2,6 +2,14 @@
 
 The [default launchpad](https://mki-antt.network/#launch) uses devnet. Select [Mainnet](https://mki-antt.network/#launch/mainnet) explicitly to work with real SOL. Switching networks clears the active review and connected wallet. Each network has separate token profiles, creator preferences, last-launch links, explorer URLs and receipt checks. Existing devnet links keep their meaning.
 
+## Explore mainnet launches
+
+Open [Explore](https://mki-antt.network/#launch/mainnet/explore) without a wallet. Search by full mint address, name or ticker. Use the stage filters and sort by newest, market cap, 24-hour volume or bonding progress. Open a card to verify the receipt and view the token page. The directory refreshes every 30 seconds while visible.
+
+The server handles GET requests to `/api/launches` through `exploreApi(request, env.MKI_HELIUS_RPC_URL)` from `src/launch/explore-api.ts`. Pages follow finalized MKI guard history and reconstruct the launch instructions. A fixed list excludes the original installation test from discovery and saved shortcuts. Its direct receipt remains available to holders. Responses include a cursor and are cached briefly. RPC failures produce an unavailable or incomplete feed.
+
+Market cap in SOL uses the active Meteora pool price and current on-chain mint supply. USD conversions use CoinGecko or the matched DEX Screener pair. DEX Screener 24-hour volume is restricted to the original SOL pools, including the bonding curve during the transition to DAMM v2. A dash means a volume feed is missing. External pool listings do not establish launch identity.
+
 ## Original mainnet deployment
 
 [Check deployment status](https://mki-antt.network/#launch/mainnet/deploy) directly on mki-antt.network. Publishing the website or merging this code cannot activate mainnet launches. The operator review reads finalized state, verifies the Squads configuration, checks Meteora, Metaplex and SPL Record deployment slots, and inspects the DAMM v2 migration fee configuration. Any change to the pinned state requires another review. The launch guard has a different address from the trading guard.

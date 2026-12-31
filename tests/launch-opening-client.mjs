@@ -5,6 +5,8 @@ import * as sq from '@sqds/multisig'
 import { SystemProgram, VersionedTransaction } from '@solana/web3.js'
 import { getTransactionDecoder, getBase58Decoder } from '@solana/kit'
 import { FailedTransactionMetadata } from '../lab/node_modules/litesvm/dist/index.js'
+import { exploreApi } from '../src/launch/explore-api.ts'
+import { WSOL } from '../src/launch/venue.ts'
 import { launchRpc } from '../src/launch/gateway.ts'
 import { mainnet } from '../src/launch/client.ts'
 import pins from '../src/launch/mainnet.json' with { type: 'json' }
@@ -272,6 +274,62 @@ export async function checkOpeningClient(vm, user, guard, mint) {
     )
     console.log(
       'Local wallet flow passed setup, retry, launch with buy, receipt, tampering, claim and no-buy launch',
+    )
+    // Feed actual signed v3 transactions from the VM to the production scanner.
+    // Include unrelated setup/claim transactions and a failed launch mention.
+    const launchedAt = Math.floor(Date.now() / 1000) - 42
+    const calls = []
+    globalThis.fetch = async (url, opts) => {
+      if (url.startsWith('https://api.coingecko.com/'))
+        return Response.json({ solana: { usd: 60, last_updated_at: launchedAt } })
+      if (url.startsWith('https://api.dexscreener.com/'))
+        return Response.json({
+          pairs: [
+            {
+              chainId: 'solana',
+              pairAddress: receipt.terms.pool,
+              baseToken: { address: receipt.terms.mint },
+              quoteToken: { address: WSOL },
+              volume: { h24: 35 },
+            },
+          ],
+        })
+      const { method, params, id } = JSON.parse(opts.body)
+      assert(method.startsWith('get'))
+      calls.push(method)
+      const history = [...records.keys()].map((signature) => ({
+        signature,
+        err: null,
+        slot,
+        blockTime: launchedAt,
+      }))
+      if (method === 'getSignaturesForAddress') {
+        assert.equal(params[0], pins.program)
+        assert.equal(params[1].commitment, 'finalized')
+        history.push({ ...history[0], err: 'failed' })
+      }
+      const result = method === 'getSignaturesForAddress' ? history : stub(method, params)
+      return Response.json({ jsonrpc: '2.0', id, result })
+    }
+    const page = await exploreApi(new Request(origin + '/api/launches'))
+    assert.equal(page.status, 200)
+    const { launches, next, incomplete } = await page.json()
+    assert.equal(incomplete, false)
+    assert.equal(next, null)
+    assert.equal(calls.filter((m) => m === 'getTransaction').length, 4)
+    assert.equal(launches.length, 2)
+    const starter = launches.find((t) => t.sig === empty.sig)
+    const bought = launches.find((t) => t.sig === sig)
+    assert.equal(starter.capSol, 30)
+    assert.equal(starter.capUsd, 1800)
+    assert.equal(starter.raised, 0)
+    assert.equal(starter.volume, null)
+    assert.equal(bought.target, 397)
+    assert.equal(bought.created, launchedAt * 1000)
+    assert.equal(bought.volume, 35)
+    assert(bought.capSol > 30 && bought.raised > 0 && bought.raised < 0.5)
+    console.log(
+      'Explore verified both signed launch receipts, price, progress, volume and creation time. Other transactions excluded.',
     )
   } finally {
     delete globalThis.window

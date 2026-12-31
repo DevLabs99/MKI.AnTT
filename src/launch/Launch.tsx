@@ -52,6 +52,8 @@ import { blank, active, normalize, type Details } from './profile.ts'
 import { pack } from './record.ts'
 import demos from './examples.json'
 import './launch.css'
+import { exploreRoute, listed } from './directory.ts'
+import Explore from './Explore.tsx'
 
 const fmt = (n: number | bigint) => n.toLocaleString('en-US')
 const short = (s: string) => s.slice(0, 5) + '…' + s.slice(-5)
@@ -273,14 +275,15 @@ function LaunchScreen({ route }: { route: string }) {
   } = useLaunch()
   const { route: base, label, name: network } = chain
   const lastKey = main ? 'mki.launch.mainnet.last' : 'mki.launch.last'
-  const sig = route.startsWith(base + '/') ? route.slice(base.length + 1) : ''
+  const exploring = route === exploreRoute
+  const sig = !exploring && route.startsWith(base + '/') ? route.slice(base.length + 1) : ''
   const [generation, setGeneration] = useState(0)
   const range = main
   const [spec, change] = useState<LaunchSpec>({ ...defaults, ...(main ? mainnetDraft : {}) }),
     [mode, setMode] = useState<Scenario>(modes[0]),
     [provider, setProvider] = useState<Wallet>(),
     [owner, setOwner] = useState('')
-  const mint = useMint(sig ? '' : owner)
+  const mint = useMint(sig || exploring ? '' : owner)
   const [details, setDetails] = useState({ ...blank })
   const [uploadBusy, busy] = useState(false)
   const withProfile = active(details)
@@ -307,7 +310,10 @@ function LaunchScreen({ route }: { route: string }) {
     [agree, setAgree] = useState(false),
     [report, show] = useState<Receipt>()
   const [lookup, setLookup] = useState(''),
-    [last, setLast] = useState(() => stored(lastKey)),
+    [last, setLast] = useState(() => {
+      const saved = stored(lastKey)
+      return main && !listed(saved) ? '' : saved
+    }),
     [sent, setSent] = useState('')
   const running = useRef(false),
     reviewPane = useRef<HTMLDivElement>(null)
@@ -396,7 +402,7 @@ function LaunchScreen({ route }: { route: string }) {
   }
   useEffect(() => {
     const oldTitle = document.title
-    document.title = '[MKI.Launch] · Solana ' + network
+    document.title = exploring ? 'Explore tokens · MKI.Launch' : '[MKI.Launch] · Solana ' + network
     countReadFailures(0)
     let cancelled = false
     reset()
@@ -416,16 +422,25 @@ function LaunchScreen({ route }: { route: string }) {
         sig ? inspect(sig) : check(),
       )
     }
-    id = window.setTimeout(loadRoute, 0)
+    if (!exploring) id = window.setTimeout(loadRoute, 0)
     return () => {
       cancelled = true
       window.clearTimeout(id)
       document.title = oldTitle
     }
-  }, [sig])
+  }, [sig, exploring])
   // Only reconnect the public page. Do not restart uploads, reviews or wallet actions.
   useEffect(() => {
-    if (!main || status !== 'Unavailable' || blocked || plan || readFailures < 1 || readFailures > 2) return
+    if (
+      exploring ||
+      !main ||
+      status !== 'Unavailable' ||
+      blocked ||
+      plan ||
+      readFailures < 1 ||
+      readFailures > 2
+    )
+      return
     const timer = window.setTimeout(
       () => {
         if (location.hash === route) void run('Rechecking mainnet', () => (sig ? inspect(sig) : check()))
@@ -433,7 +448,7 @@ function LaunchScreen({ route }: { route: string }) {
       readFailures === 1 ? 12000 : 35000,
     )
     return () => window.clearTimeout(timer)
-  }, [main, route, sig, status, blocked, plan, readFailures])
+  }, [main, route, sig, status, blocked, plan, readFailures, exploring])
   useEffect(() => {
     if (plan || (error && owner))
       reviewPane.current?.scrollIntoView({ behavior: 'instant', block: 'nearest' })
@@ -593,30 +608,74 @@ function LaunchScreen({ route }: { route: string }) {
   )
   const t = report?.sig === sig ? report.terms : undefined,
     c = report?.current
+  const header = (
+    <header className="ml-head">
+      <a href="#genesis" aria-label="Back to MKI.AnTT" className="ml-brand">
+        <ChevronLeft size={17} />
+        <span>
+          [MKI.<em>Launch</em>]
+        </span>
+      </a>
+      <nav className="ml-tabs" aria-label="Launchpad">
+        <a
+          href={blocked || plan ? undefined : base}
+          aria-disabled={blocked || !!plan}
+          aria-current={!exploring && !sig ? 'page' : undefined}
+        >
+          Launch
+        </a>
+        <a
+          href={blocked || plan ? undefined : exploreRoute}
+          aria-disabled={blocked || !!plan}
+          aria-current={exploring ? 'page' : undefined}
+          title="Explore mainnet tokens"
+        >
+          Explore
+        </a>
+      </nav>
+      <nav className="ml-net" aria-label="Solana network">
+        {['devnet', 'mainnet'].map((n) => (
+          <a
+            key={n}
+            href={blocked ? undefined : n === 'mainnet' ? '#launch/mainnet' : '#launch'}
+            aria-current={network === n ? 'page' : undefined}
+            aria-disabled={blocked}
+          >
+            {n === 'mainnet' ? 'Mainnet' : 'Devnet'}
+          </a>
+        ))}
+      </nav>
+      {wallet}
+    </header>
+  )
+  const footer = (
+    <footer>
+      <a href="#genesis">[MKI.AnTT]</a>
+      <span>{main ? 'Mainnet transactions use real SOL.' : 'Test tokens have no monetary value.'}</span>
+      <a href={repo + '/blob/main/docs/launch.md'} target="_blank" rel="noreferrer">
+        Developer guide ↗
+      </a>
+    </footer>
+  )
+  if (exploring)
+    return (
+      <div className="ml">
+        <div className="ml-wrap">
+          {header}
+          {error && (
+            <p role="alert" className="ml-result ml-fail">
+              {error}
+            </p>
+          )}
+          <Explore />
+          {footer}
+        </div>
+      </div>
+    )
   return (
     <div className="ml">
       <div className="ml-wrap">
-        <header className="ml-head">
-          <a href="#genesis" aria-label="Back to MKI.AnTT" className="ml-brand">
-            <ChevronLeft size={17} />
-            <span>
-              [MKI.<em>Launch</em>]
-            </span>
-          </a>
-          <nav className="ml-net" aria-label="Solana network">
-            {['devnet', 'mainnet'].map((n) => (
-              <a
-                key={n}
-                href={blocked ? undefined : n === 'mainnet' ? '#launch/mainnet' : '#launch'}
-                aria-current={network === n ? 'page' : undefined}
-                aria-disabled={blocked}
-              >
-                {n === 'mainnet' ? 'Mainnet' : 'Devnet'}
-              </a>
-            ))}
-          </nav>
-          {wallet}
-        </header>
+        {header}
         <main>
           {!sig && (
             <section className="ml-hero ml-new">
@@ -1369,13 +1428,7 @@ function LaunchScreen({ route }: { route: string }) {
           )}
           <Verification verified={status === 'Verified'} generation={generation} />
         </main>
-        <footer>
-          <a href="#genesis">[MKI.AnTT]</a>
-          <span>{main ? 'Mainnet transactions use real SOL.' : 'Test tokens have no monetary value.'}</span>
-          <a href={repo + '/blob/main/docs/launch.md'} target="_blank" rel="noreferrer">
-            Developer guide ↗
-          </a>
-        </footer>
+        {footer}
       </div>
     </div>
   )
