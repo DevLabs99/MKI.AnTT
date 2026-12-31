@@ -14,10 +14,11 @@ import {
 import { payer } from './mainnet.ts'
 import { sol } from './policy.ts'
 import pins from './mainnet.json' with { type: 'json' }
-import build from './build.json' with { type: 'json' }
+import original from './build.json' with { type: 'json' }
+import graduation from './graduation.json' with { type: 'json' }
 
-const amount = (n: number) => sol(BigInt(n)) + ' SOL'
-function Address({ title, id }: { title: string; id: string }) {
+export const amount = (n: number) => sol(BigInt(n)) + ' SOL'
+export function Address({ title, id }: { title: string; id: string }) {
   return (
     <div className="ml-id">
       <span>{title}</span>
@@ -117,6 +118,7 @@ export default function Deploy() {
       else await action()
     })
   }
+  const build = review?.complete && review.generation === 2 ? graduation : original
   const step = review && !review.complete ? review.step : undefined
   return (
     <div className="ml">
@@ -188,6 +190,11 @@ export default function Deploy() {
                 <>
                   <h2>Deployment verified</h2>
                   <p>Program bytes and Squads authority match at finalized slot {review.deployedSlot}.</p>
+                  {review.generation === 1 && (
+                    <p>
+                      <a href="#launch/mainnet/upgrade">Review 100–500 SOL upgrade ↗</a>
+                    </p>
+                  )}
                   <a href="#launch/mainnet">
                     Open the mainnet launchpad <ArrowUpRight size={16} />
                   </a>

@@ -19,6 +19,33 @@ export const defaults: LaunchSpec = {
 export const supplies = [1000000, 1000000000]
 export const reserves = ['0.01', '0.1', '1', '10']
 export const thresholds = [10000000n, 100000000n, 1000000000n, 10000000000n]
+// V1 receipts keep their original [1, index, percentage] encoding.
+// A v2 target uses the first two bytes as one big-endian profile ID.
+export const minTarget = 100
+export const maxTarget = 500
+export const targetCount = maxTarget - minTarget + 1
+export const rangeBase = 0x2000
+export function wholeTarget(text: string) {
+  return typeof text === 'string' && /^(?:[1-4][0-9]{2}|500)$/.test(text)
+}
+export const targetError = 'Enter a whole number from 100 to 500 SOL.'
+export function decodeProfile(first: number, second: number) {
+  const legacy = first === 1
+  const index = legacy ? second : first * 256 + second - rangeBase
+  const count = legacy ? reserves.length : targetCount
+  if (!Number.isInteger(index) || index < 0 || index >= supplies.length * count)
+    throw Error('Unknown graduation profile.')
+  return {
+    supply: supplies[Math.floor(index / count)],
+    reserve: legacy ? reserves[index % count] : String(minTarget + (index % count)),
+  }
+}
+export function reserveLamports(text: string) {
+  if (wholeTarget(text)) return BigInt(text) * 1_000_000_000n
+  const legacy = reserves.indexOf(text)
+  if (legacy < 0) throw Error(targetError)
+  return thresholds[legacy]
+}
 export const modes = ['As promised', 'Shift 1 lamport', 'Graduate early', 'Unlock 1% of LP'] as const
 export type Scenario = (typeof modes)[number]
 export function validate(spec: LaunchSpec) {
@@ -39,12 +66,14 @@ export function validate(spec: LaunchSpec) {
     if (u.username || u.password || !u.hostname)
       throw Error('Use a public metadata link without credentials.')
   }
-  if (!supplies.includes(supply) || !reserves.includes(reserve))
+  if (!supplies.includes(supply) || (!wholeTarget(reserve) && !reserves.includes(reserve)))
     throw Error('Choose a supported launch profile.')
   if (!Number.isInteger(creatorPct) || creatorPct < 0 || creatorPct > 100)
     throw Error('Creator share must be a whole percentage from 0 to 100.')
   if (partner && !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(partner))
     throw Error('Enter a valid Solana partner address.')
+  if (wholeTarget(reserve))
+    return rangeBase + supplies.indexOf(supply) * targetCount + Number(reserve) - minTarget
   return supplies.indexOf(supply) * reserves.length + reserves.indexOf(reserve)
 }
 export function shares(net: bigint, pct: number) {
@@ -65,7 +94,7 @@ export function sol(n: bigint) {
 }
 export function rules(s: LaunchSpec) {
   validate(s)
-  return { threshold: thresholds[reserves.indexOf(s.reserve)], ...shares(10000n, s.creatorPct), lock: 100 }
+  return { threshold: reserveLamports(s.reserve), ...shares(10000n, s.creatorPct), lock: 100 }
 }
 export function compare(s: LaunchSpec, received: ReturnType<typeof rules>) {
   const x = rules(s)

@@ -6,6 +6,9 @@ import { recordProgram } from './record.ts'
 import { sha } from './policy.ts'
 import build from './build.json' with { type: 'json' }
 import pins from './mainnet.json' with { type: 'json' }
+import graduation from './graduation.json' with { type: 'json' }
+import plan from './upgrade-plan.json' with { type: 'json' }
+export const originalSlot = 488012675
 
 export const payer = pins.operators[0]
 export const loader = pk(pins.loader)
@@ -17,7 +20,7 @@ type Multiple = (
 ) => Promise<{ accounts: StateAccount[]; slot: number }>
 const dataAddress = (program: string) =>
   String(PublicKey.findProgramAddressSync([pk(program).toBytes()], loader)[0])
-function programMatches(a: StateAccount, target: string) {
+export function programMatches(a: StateAccount, target: string) {
   return (
     !!a?.executable &&
     a.owner.equals(loader) &&
@@ -26,22 +29,27 @@ function programMatches(a: StateAccount, target: string) {
     a.data.subarray(4).equals(pk(target).toBuffer())
   )
 }
-export async function checkBinary(data: Uint8Array) {
+export async function checkBinary(data: Uint8Array, manifest = build) {
   const bytes = Buffer.from(data)
   if (
-    bytes.length !== build.bytes ||
-    (await sha(bytes)) !== build.binary ||
-    !bytes.includes(Buffer.from(build.models, 'hex'))
+    bytes.length !== manifest.bytes ||
+    (await sha(bytes)) !== manifest.binary ||
+    !bytes.includes(Buffer.from(manifest.models, 'hex'))
   )
     throw Error('The launch program does not match the reviewed build and model digest.')
 }
-export async function verifiedGuard(program: StateAccount, data: StateAccount, slot: number) {
+export async function verifiedGuard(
+  program: StateAccount,
+  data: StateAccount,
+  slot: number,
+  manifest = build,
+) {
   if (
     !programMatches(program, pins.data) ||
     !data ||
     data.executable ||
     !data.owner.equals(loader) ||
-    data.data.length !== 45 + build.bytes ||
+    data.data.length !== 45 + manifest.bytes ||
     data.data.readUInt32LE(0) !== 3 ||
     data.data[12] !== 1 ||
     !data.data.subarray(13, 45).equals(pk(pins.vault).toBuffer())
@@ -50,18 +58,18 @@ export async function verifiedGuard(program: StateAccount, data: StateAccount, s
   const deployedSlot = Number(data.data.readBigUInt64LE(4))
   if (!Number.isSafeInteger(deployedSlot) || deployedSlot <= 0 || deployedSlot > slot)
     throw Error('Unexpected deployment slot.')
-  await checkBinary(data.data.subarray(45))
+  await checkBinary(data.data.subarray(45), manifest)
   return deployedSlot
 }
-export function bufferBytes(account: StateAccount) {
+export function bufferBytes(account: StateAccount, length = build.bytes, authority = payer) {
   if (
     !account ||
     account.executable ||
     !account.owner.equals(loader) ||
-    account.data.length !== 37 + build.bytes ||
+    account.data.length !== 37 + length ||
     account.data.readUInt32LE(0) !== 1 ||
     account.data[4] !== 1 ||
-    !account.data.subarray(5, 37).equals(pk(payer).toBuffer())
+    !account.data.subarray(5, 37).equals(pk(authority).toBuffer())
   )
     throw Error('Unexpected upload buffer or authority. Stop and inspect the account.')
   return account.data.subarray(37)
@@ -104,11 +112,12 @@ export async function mainnetState(multiple: Multiple, minContextSlot = 0) {
     Math.max(minContextSlot, ...Object.values(versions)),
   )
   // The full reviewed Squads v4 account commits to threshold, members and permissions.
+  const multiHash = multi && (await sha(multi.data))
   if (
     !multi ||
     multi.executable ||
     String(multi.owner) !== pins.squads ||
-    (await sha(multi.data)) !== pins.multiHash
+    (multiHash !== pins.multiHash && multiHash !== plan.multiHash)
   )
     throw Error('The MKI 2-of-3 configuration has changed. Review Squads custody before signing.')
   if (!fee || fee.executable || String(fee.owner) !== DAMM || (await sha(fee.data)) !== pins.feeConfigHash)
@@ -129,7 +138,20 @@ export async function mainnetState(multiple: Multiple, minContextSlot = 0) {
         ['Meteora DBC', 'DAMM v2', 'Metaplex', 'SPL Record'][i] + ' changed. A new rehearsal is required.',
       )
   }
-  const deployedSlot = program || data ? await verifiedGuard(program, data, slot) : null
+  const v2 = data?.data.length === 45 + graduation.bytes
+  const manifest = v2 ? graduation : build
+  const deployedSlot = program || data ? await verifiedGuard(program, data, slot, manifest) : null
+  if (v2 && (multiHash !== plan.multiHash || !deployedSlot || deployedSlot <= originalSlot))
+    throw Error('Cannot verify the approved guard upgrade.')
   if (!deployedSlot && buffer) bufferBytes(buffer)
-  return { slot, deployedSlot, buffer, wallet }
+  return {
+    slot,
+    deployedSlot,
+    buffer,
+    wallet,
+    generation: v2 ? 2 : 1,
+    binary: manifest.binary,
+    multiHash,
+    data,
+  }
 }

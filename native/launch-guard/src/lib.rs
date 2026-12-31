@@ -14,10 +14,15 @@ const SPL: Address = Address::from_str_const("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9S
 const WSOL: Address = Address::from_str_const("So11111111111111111111111111111111111111112");
 const CU: Address = Address::from_str_const("ComputeBudget111111111111111111111111111111");
 
+#[cfg(feature = "graduation")]
+mod graduation;
+
 // Profiles observed in LiteSVM with the pinned Meteora program. The test matrix
 // independently regenerates all eight from SDK v3 and executes each on the VM.
 // Supply, threshold, starting sqrt price, end sqrt price, liquidity, sale, migration.
+#[cfg(not(feature = "graduation"))]
 type Shape = (u64, u64, u128, u128, u128, u64, u64);
+#[cfg(not(feature = "graduation"))]
 const SHAPES: [Shape; 8] = [
     (
         1000000000000,
@@ -106,13 +111,19 @@ fn process(id: &Address, a: &mut [AccountView], args: &[u8]) -> ProgramResult {
     if unsafe { pinocchio::syscalls::sol_get_stack_height() } != 1
         || a.len() != 6
         || args.len() != 3
-        || args[0] != 1
         || args[2] > 100
     {
         return Err(BAD);
     }
+    #[cfg(not(feature = "graduation"))]
+    if args[0] != 1 {
+        return Err(BAD);
+    }
+    #[cfg(not(feature = "graduation"))]
     let &(supply, threshold, start, end, liquidity, sale, migration) =
         SHAPES.get(args[1] as usize).ok_or(BAD)?;
+    #[cfg(feature = "graduation")]
+    let (supply, threshold, sale, migration) = graduation::profile(args).ok_or(BAD)?;
     let [payer, config, pool, mint, partner, ixs] = a else {
         return Err(ACC);
     };
@@ -161,10 +172,13 @@ fn process(id: &Address, a: &mut [AccountView], args: &[u8]) -> ProgramResult {
     let c = config.try_borrow()?;
     let p = pool.try_borrow()?;
     let m = mint.try_borrow()?;
-    if c.len() != 1048
-        || p.len() != 424
-        || m.len() != 82
-        || c[..8] != [26, 108, 14, 123, 116, 230, 129, 43]
+    if c.len() != 1048 || p.len() != 424 || m.len() != 82 {
+        return Err(ACC);
+    }
+    #[cfg(feature = "graduation")]
+    let (start, end, liquidity) =
+        graduation::curve(&c, args, supply, threshold, sale).ok_or(CURVE)?;
+    if c[..8] != [26, 108, 14, 123, 116, 230, 129, 43]
         || p[..8] != [213, 224, 5, 209, 98, 69, 119, 92]
         || &c[8..40] != WSOL.as_ref()
         || &c[40..72] != partner.address().as_ref()

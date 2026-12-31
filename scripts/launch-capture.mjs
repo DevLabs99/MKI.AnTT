@@ -1,3 +1,4 @@
+import pins from '../src/launch/mainnet.json' with { type: 'json' }
 import fs from 'node:fs'
 import { Connection, PublicKey } from '@solana/web3.js'
 import { deriveDbcPoolAuthority, METAPLEX_PROGRAM_ID } from '@meteora-ag/dynamic-bonding-curve-sdk'
@@ -15,7 +16,7 @@ const programs = {
   dbc: DBC,
   damm: DAMM,
   metaplex: METAPLEX_PROGRAM_ID,
-  ...(main ? { record: recordProgram } : {}),
+  ...(main ? { record: recordProgram, squads: pins.squads } : {}),
 }
 const keys = { authority: await deriveDbcPoolAuthority(), config: DAMM_CONFIG, wsol: WSOL }
 const loader = 'BPFLoaderUpgradeab1e11111111111111111111111'

@@ -2,7 +2,7 @@
 
 The [default launchpad](https://mki-antt.network/#launch) uses devnet. Select [Mainnet](https://mki-antt.network/#launch/mainnet) explicitly to work with real SOL. Switching networks clears the active review and connected wallet. Each network has separate token profiles, creator preferences, last-launch links, explorer URLs and receipt checks. Existing devnet links keep their meaning.
 
-## Mainnet deployment
+## Original mainnet deployment
 
 [Check deployment status](https://mki-antt.network/#launch/mainnet/deploy) directly on mki-antt.network. Publishing the website or merging this code cannot activate mainnet launches. The operator review reads finalized state, verifies the Squads configuration, checks Meteora, Metaplex and SPL Record deployment slots, and inspects the DAMM v2 migration fee configuration. Any change to the pinned state requires another review. The launch guard has a different address from the trading guard.
 
@@ -18,9 +18,20 @@ The [default launchpad](https://mki-antt.network/#launch) uses devnet. Select [M
 3. If the wallet changes compute settings, the client reconstructs the message with a maximum priority fee of 60,000 lamports per step and requires a separate confirmation for any increase over the displayed fee. It permits only the recognised immutable Lighthouse balance assertion for the payer. Unknown instructions, value transfers, changed permissions, blockhash changes and excess fees stop submission. Finalized attempt fees, including failures, count against the deployment cap.
 4. Wait for **Deployment verified** and open the mainnet launchpad. The launchpad verifies the program, full executable hash, embedded model digest, upgrade authority and custody before accepting a new launch. A refresh rechecks the network. The operator flow cannot purchase tokens, create a token or sign for a creator.
 
+## Mainnet graduation upgrade
+
+The original installation finalized at slot 488012675. The [upgrade review](https://mki-antt.network/#launch/mainnet/upgrade) reads the current deployment. Publishing a website cannot replace the executable. Every transaction below requires an explicit wallet signature.
+
+1. Check the program, vault, refund address and [v2 release digest](../src/launch/graduation.json). The existing MKI payer uploads the guard in 20 transactions. Each new review checks the finalized buffer and prior fees, including failed attempts. After a timeout, check the saved signature and refresh before signing again.
+2. The same payer transfers the completed buffer to the vault, creates Squads vault transaction 1 and casts the first vote in a single transaction. The old guard remains active during review.
+3. Open the same review with either other voting wallet. Check the refund recipient, then approve and execute in one transaction. The existing vault retains upgrade authority. The review checks the exact proposal, the two-member threshold, loader resize support and the signed simulation before sending.
+4. Wait for **Upgrade verified** before launching with the new range. If verification fails or a vote is missing, pause and inspect the last receipt. An incomplete upload or unexecuted proposal can leave the deposit committed.
+
+The separate upgrade limits are **0.047 SOL upfront** and **0.019 SOL net after execution**, across both signers. At the rehearsal rent rate of 2,575 lamports per byte and default fee of 6,000 lamports per transaction, the estimate is 0.045567875 SOL upfront. The final transaction returns 0.028502675 SOL to the existing MKI payer, leaving 0.017065200 SOL including fees and additional rent. Verify current estimates in the review. The second member pays the last network fee.
+
 ## Mainnet creators
 
-Each creator pays for their own token, metadata, purchases and any migration they initiate. The deployment cap applies only to installing the guard. Mainnet uses the eight launch profiles and distribution rules described below. Check the 1% curve fee, 1% graduated pool fee, creator and partner shares, target reserve and intended liquidity lock. Wallet approval is separate for metadata, creation, the optional creator order and later trades. A first buy has no ordering guarantee. Sealed records are public and their rent cannot be recovered. Mainnet profiles use `/t/` and devnet uses `/m/`. Record reads verify the corresponding genesis and sealed account owner. Reports use `#launch/mainnet/<signature>`.
+Each creator pays for their own token, metadata, purchases and any migration they initiate. The deployment cap applies only to installing the guard. With v2 verified, **Graduate at** accepts every whole amount from 100 through 500 SOL for either fixed supply, starting at 100. This is the reserve required for graduation. It does not fund the pool or place an order. While v1 is active, the larger targets are draft-only and **Use current targets** selects the previous profiles. After activation, old receipts and pools keep their original terms. Devnet keeps its four test targets. Check the 1% curve fee, 1% graduated pool fee, creator and partner shares, target reserve and intended liquidity lock. Wallet approval is separate for metadata, creation, the optional creator order and later trades. A first buy has no ordering guarantee. Sealed records are public and their rent cannot be recovered. Mainnet profiles use `/t/` and devnet uses `/m/`. Record reads verify the corresponding genesis and sealed account owner. Reports use `#launch/mainnet/<signature>`.
 
 A matching build and a successful simulation do not guarantee execution, market value or the safety of third-party programs. The arithmetic proofs cover the stated model only. No independent audit of this launch guard is included.
 
@@ -35,11 +46,12 @@ npm run build
 npm run test:launch
 npm run launch:capture -- --mainnet
 npm run test:launch-mainnet
+npm run test:launch-graduation
 npm run test:launch-mainnet-live
 npm run test:launch-mainnet-ui
 ```
 
-The deployment rehearsal checks all 14 loader transactions, the final payer debit, buffer reclamation and the Squads handoff. The venue rehearsal checks the pinned mainnet binaries, sealed metadata, eight profiles, six rollback cases, fee allocation, migration, permanent lock and two-way trading on both venues. The live test reads release state and simulates only the next unsigned deployment step if needed. The browser test uses non-signing adapters and blocks broadcasts. Set MKI_LIVE=1 to test the published site.
+The deployment rehearsal checks all 14 loader transactions, the final payer debit, buffer reclamation and the Squads handoff. The venue rehearsal checks the pinned mainnet binaries, sealed metadata, eight profiles, six rollback cases, fee allocation, migration, permanent lock and two-way trading on both venues. The graduation suite checks every SDK rounding entry, the Squads SDK instruction templates, 802 mainnet profile combinations, rollback, early migration rejection, trading and locked DAMM v2 liquidity. The JavaScript VM predates loader auto-resize, so its Squads test preallocates capacity locally with the original rent balance. The operator review requires the actual feature on mainnet and verifies the resulting program, deposit and refund in simulation. The live test reads release state and can simulate the next unsigned payer step. The browser test uses non-signing adapters and blocks broadcasts. Set MKI_LIVE=1 to test the published site.
 
 ## Devnet walkthrough
 
@@ -110,4 +122,6 @@ npm run launch:capture
 npm run test:launch-native
 ```
 
-The native suite checks negative proof controls and runs all eight templates, six creation rollback cases, a purchase and a migration in LiteSVM. No test requires a real wallet key.
+For the whole-SOL release run `node scripts/launch-build.mjs --graduation --check` to check the [Lean](../proofs/launch/Graduation.lean) and [AnTT](../proofs/launch/Graduation.antt) models, their negative controls, the SDK table and the v2 manifest. Omit `--check` to rebuild v2 twice and compare the executables. The v2 guard uses the first two instruction bytes for the target and supply index. The third byte remains the creator percentage. The launch packet still fits full-length metadata.
+
+The original native suite checks negative proof controls and runs all eight templates, six creation rollback cases, a purchase and a migration in LiteSVM. No test requires a real wallet key.

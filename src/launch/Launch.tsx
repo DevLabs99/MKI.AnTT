@@ -18,6 +18,10 @@ import {
   rules,
   supplies,
   reserves,
+  minTarget,
+  maxTarget,
+  wholeTarget,
+  targetError,
   modes,
   rehearse,
   serialise,
@@ -28,8 +32,10 @@ import {
 } from './policy.ts'
 import { devnet, mainnet, type Plan, type Receipt, type Wallet } from './client.ts'
 import { LaunchScope, useLaunch } from './context.ts'
-import { deploymentRoute, routeNetwork } from './networks.ts'
+import { deploymentRoute, upgradeRoute, routeNetwork } from './networks.ts'
 import Deploy from './Deploy.tsx'
+import Upgrade from './Upgrade.tsx'
+import graduation from './graduation.json' with { type: 'json' }
 import { walletAddress, shape } from './venue.ts'
 import build from './build.json' with { type: 'json' }
 import flight from './flight.json'
@@ -146,7 +152,8 @@ function Rehearsal({
     </section>
   )
 }
-function Verification({ verified }: { verified: boolean }) {
+function Verification({ verified, generation }: { verified: boolean; generation: number }) {
+  const manifest = generation === 2 ? graduation : build
   const { chain } = useLaunch()
   return (
     <details className="ml-card ml-details">
@@ -159,8 +166,9 @@ function Verification({ verified }: { verified: boolean }) {
         value.
       </p>
       <p>
-        LiteSVM tests the eight templates against captured {chain.name} programs. The browser model above is
-        illustrative. Wallet review separately simulates your exact transaction on {chain.name}.
+        LiteSVM tests {generation === 2 ? '802 profiles' : 'eight templates'} against captured {chain.name}{' '}
+        programs. The browser model above is illustrative. Wallet review separately simulates your exact
+        transaction on {chain.name}.
       </p>
       <p>
         The Rust guard checks the resulting SPL mint, DBC accounts, fee recipient, share, curve parameters
@@ -172,9 +180,9 @@ function Verification({ verified }: { verified: boolean }) {
       </Row>
       <Row label="Deployed code">{verified ? 'Matches build' : 'Awaiting chain check'}</Row>
       <p>Guard SHA-256</p>
-      <code>{build.binary}</code>
+      <code>{manifest.binary}</code>
       <p>Model SHA-256</p>
-      <code>{build.models}</code>
+      <code>{manifest.models}</code>
       <div className="ml-links">
         <a href={repo + '/tree/main/proofs/launch'} target="_blank" rel="noreferrer">
           Lean 4 &amp; AnTT ↗
@@ -191,6 +199,7 @@ function Verification({ verified }: { verified: boolean }) {
 }
 export default function Launch({ route }: { route: string }) {
   const network = routeNetwork(route)
+  if (route === upgradeRoute) return <Upgrade />
   if (route === deploymentRoute) return <Deploy />
   return (
     <LaunchScope.Provider value={network === 'mainnet' ? mainnet : devnet}>
@@ -204,7 +213,9 @@ function LaunchScreen({ route }: { route: string }) {
   const { route: base, label, name: network } = chain
   const lastKey = main ? 'mki.launch.mainnet.last' : 'mki.launch.last'
   const sig = route.startsWith(base + '/') ? route.slice(base.length + 1) : ''
-  const [spec, change] = useState({ ...defaults }),
+  const [generation, setGeneration] = useState(0)
+  const [range, setRange] = useState(main)
+  const [spec, change] = useState({ ...defaults, reserve: main ? String(minTarget) : defaults.reserve }),
     [mode, setMode] = useState<Scenario>(modes[0]),
     [provider, setProvider] = useState<Wallet>(),
     [owner, setOwner] = useState('')
@@ -237,7 +248,9 @@ function LaunchScreen({ route }: { route: string }) {
     [sent, setSent] = useState('')
   const running = useRef(false),
     reviewPane = useRef<HTMLDivElement>(null)
+  const preview = range && generation !== 2
   const invalid = (() => {
+    if (range && !wholeTarget(spec.reserve)) return targetError
     try {
       validate(spec)
       if (withProfile) pack(profile)
@@ -251,6 +264,7 @@ function LaunchScreen({ route }: { route: string }) {
   const blocked = !!task || uploadBusy,
     canPrepare =
       !blocked &&
+      !preview &&
       (!withProfile || !!spec.uri) &&
       !!owner &&
       status === 'Verified' &&
@@ -288,7 +302,12 @@ function LaunchScreen({ route }: { route: string }) {
   const check = async () => {
     setStatus('Checking')
     try {
-      await readiness()
+      const ready = await readiness()
+      setGeneration(ready.generation)
+      if (ready.generation === 2 && !range) {
+        setRange(true)
+        update({ reserve: String(minTarget) })
+      }
       setStatus('Verified')
     } catch (e) {
       setStatus('Unavailable')
@@ -301,6 +320,7 @@ function LaunchScreen({ route }: { route: string }) {
       const result = await receipt(id)
       if (location.hash === base + '/' + id) {
         show(result)
+        setGeneration(result.program.generation)
         setStatus('Verified')
       }
     } catch (e) {
@@ -422,7 +442,7 @@ function LaunchScreen({ route }: { route: string }) {
         creatorBuyLamports: creatorInput(first, rules(spec).threshold),
         curve: shape(spec),
         model: modes.map((x) => rehearse(spec, x)),
-        build,
+        build: range ? graduation : build,
       },
       spec.symbol + '-launch-draft',
     )
@@ -744,16 +764,54 @@ function LaunchScreen({ route }: { route: string }) {
                       </select>
                     </label>
                     <label>
-                      Graduate at
-                      <select value={spec.reserve} onChange={(e) => update({ reserve: e.target.value })}>
-                        {reserves.map((r) => (
-                          <option key={r} value={r}>
-                            {r} SOL
-                          </option>
-                        ))}
-                      </select>
+                      Graduate at{range ? ' (SOL)' : ''}
+                      {range ? (
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          min={minTarget}
+                          max={maxTarget}
+                          step={1}
+                          aria-describedby="ml-target-hint"
+                          aria-invalid={!wholeTarget(spec.reserve)}
+                          value={spec.reserve}
+                          onChange={(e) => update({ reserve: e.target.value })}
+                        />
+                      ) : (
+                        <select value={spec.reserve} onChange={(e) => update({ reserve: e.target.value })}>
+                          {reserves.map((r) => (
+                            <option key={r} value={r}>
+                              {r} SOL
+                            </option>
+                          ))}
+                        </select>
+                      )}
                     </label>
                   </div>
+                  {main && (
+                    <div id="ml-target-hint" className="ml-caption">
+                      {range && <>Enter any whole amount from 100 to 500 SOL. </>}
+                      {status === 'Verified' && generation === 1 && (
+                        <>
+                          {range && (
+                            <>
+                              Draft only until the <a href={upgradeRoute}>Squads upgrade ↗</a> is
+                              verified.{' '}
+                            </>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRange(!range)
+                              update({ reserve: range ? defaults.reserve : String(minTarget) })
+                            }}
+                          >
+                            {range ? 'Use current targets' : 'Preview 100–500 SOL'}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  )}
                   <div className="ml-percent">
                     <label htmlFor="ml-split">Creator {spec.creatorPct}%</label>
                     <span>Partner {100 - spec.creatorPct}%</span>
@@ -825,7 +883,7 @@ function LaunchScreen({ route }: { route: string }) {
                     profile={invalid ? profile : normalize(profile)}
                     uri={spec.uri}
                     done={(uri) => update({ uri })}
-                    invalid={!!invalid || status !== 'Verified' || mode !== modes[0]}
+                    invalid={!!invalid || preview || status !== 'Verified' || mode !== modes[0]}
                     locked={blocked}
                     working={busy}
                   />
@@ -847,11 +905,13 @@ function LaunchScreen({ route }: { route: string }) {
                 {!plan && (
                   <button className="ml-primary" onClick={() => start('Launch')} disabled={!canPrepare}>
                     <Play size={16} />
-                    {mode !== modes[0]
-                      ? 'Failed scenario · launch blocked'
-                      : withProfile && !spec.uri
-                        ? 'Upload profile before launch'
-                        : 'Simulate ' + network + ' launch'}
+                    {preview && generation === 1
+                      ? 'Awaiting guard upgrade'
+                      : mode !== modes[0]
+                        ? 'Failed scenario · launch blocked'
+                        : withProfile && !spec.uri
+                          ? 'Upload profile before launch'
+                          : 'Simulate ' + network + ' launch'}
                   </button>
                 )}
                 <button className="ml-save" disabled={!!invalid} onClick={downloadSpec}>
@@ -1040,7 +1100,7 @@ function LaunchScreen({ route }: { route: string }) {
               </div>
             </section>
           )}
-          <Verification verified={status === 'Verified'} />
+          <Verification verified={status === 'Verified'} generation={generation} />
         </main>
         <footer>
           <a href="#genesis">[MKI.AnTT]</a>

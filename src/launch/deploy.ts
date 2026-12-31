@@ -30,7 +30,8 @@ export const fee = 6_000 // one signature and exactly 1,000 lamports of priority
 // Leave room for a wallet's optional payer protection in every packet.
 const first = 512,
   piece = 880
-export const totalSteps = Math.ceil((build.bytes - first) / piece) + 2
+export const uploadCount = (bytes: number) => Math.ceil((bytes - first) / piece) + 1
+export const totalSteps = uploadCount(build.bytes) + 1
 const lengths = [36, 37 + build.bytes, 45 + build.bytes]
 const addresses = [payer, pins.buffer, pins.program, pins.data]
 const [owner, buffer, program, data] = addresses.map(pk)
@@ -76,33 +77,37 @@ export function estimate(rent: Rent, count = totalSteps) {
 }
 // Return the next gap in the finalized buffer. All bytes in each range must be
 // either untouched (zeroes) or an exact match for this release.
-export function nextStep(bytes: Buffer, existing: StateAccount, rent: Rent) {
-  estimate(rent)
-  if (bytes.length !== build.bytes) throw Error('Wrong binary length.')
+export function uploadStep(
+  bytes: Buffer,
+  existing: StateAccount,
+  deposit: number,
+  buffer: PublicKey,
+  seed: string,
+) {
   const authority = meta(owner, false, true)
   const budget = (units: number) => [
     ComputeBudgetProgram.setComputeUnitLimit({ units }),
     ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 1_000_000_000 / units }),
   ]
   if (!existing) {
-    const after = Buffer.alloc(build.bytes)
+    const after = Buffer.alloc(bytes.length)
     const initial = bytes.subarray(0, first)
     initial.copy(after)
     return {
       index: 0,
       title: 'Create buffer and write the first 512 bytes',
-      debit: rent.buffer + fee,
+      debit: deposit + fee,
       ixs: [
         ...budget(100000),
-        create(buffer, pins.bufferSeed, lengths[1], rent.buffer),
+        create(buffer, seed, 37 + bytes.length, deposit),
         ix(0, [meta(buffer, true), meta(owner)]),
         ix(1, [meta(buffer, true), authority], u32(0), u64(first), initial),
       ],
       after,
     }
   }
-  const current = bufferBytes(existing)
-  if (existing.lamports !== rent.buffer) throw Error('Upload buffer deposit differs from the rent quote.')
+  const current = bufferBytes(existing, bytes.length)
+  if (existing.lamports !== deposit) throw Error('Upload buffer deposit differs from the rent quote.')
   if (!current.subarray(0, first).equals(bytes.subarray(0, first)))
     throw Error('Unexpected first bytes in upload buffer.')
   let gap = -1
@@ -124,6 +129,15 @@ export function nextStep(bytes: Buffer, existing: StateAccount, rent: Rent) {
       ixs: [...budget(50000), ix(1, [meta(buffer, true), authority], u32(gap), u64(block.length), block)],
     }
   }
+  return null
+}
+export function nextStep(bytes: Buffer, existing: StateAccount, rent: Rent) {
+  estimate(rent)
+  if (bytes.length !== build.bytes) throw Error('Wrong binary length.')
+  const upload = uploadStep(bytes, existing, rent.buffer, buffer, pins.bufferSeed)
+  if (upload) return upload
+  if (!existing) throw Error('No upload buffer.')
+  const authority = meta(owner, false, true)
   // Create, deploy and hand off in one transaction. No intermediate single-key deployment.
   return {
     index: totalSteps - 1,
@@ -133,7 +147,8 @@ export function nextStep(bytes: Buffer, existing: StateAccount, rent: Rent) {
     // Save the loader state and payer authority already verified by bufferBytes.
     bufferHeader: Buffer.from(existing.data.subarray(0, 37)),
     ixs: [
-      ...budget(500000),
+      ComputeBudgetProgram.setComputeUnitLimit({ units: 500000 }),
+      ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 2000 }),
       create(program, pins.programSeed, lengths[0], rent.program),
       ix(
         2,
@@ -187,16 +202,16 @@ export async function checkEffect(
 }
 const { rpc, cluster, multiple } = mainnet
 const journal = 'mki.launch.deployment.' + pins.program
-export function pending() {
+export function pending(key = journal) {
   if (typeof window === 'undefined') return null
-  const raw = localStorage.getItem(journal)
+  const raw = localStorage.getItem(key)
   if (!raw) return null
   const { sig, expiry } = JSON.parse(raw)
   if (!/^[1-9A-HJ-NP-Za-km-z]{80,90}$/.test(sig) || !Number.isSafeInteger(expiry))
     throw Error('Invalid local deployment receipt.')
   return { sig: String(sig), expiry: Number(expiry) }
 }
-async function reconcile(last: ReturnType<typeof pending>) {
+export async function reconcile(last: ReturnType<typeof pending>) {
   if (!last) return 0
   const status = (await rpc('getSignatureStatuses', [[last.sig], { searchTransactionHistory: true }]))
     .value[0]
@@ -210,27 +225,33 @@ async function reconcile(last: ReturnType<typeof pending>) {
     throw Error('Unable to verify the finalized slot of the last submission.')
   return status.slot as number
 }
-export async function releaseBytes() {
-  const r = await fetch('/builds/launch-guard.so', {
+export async function releaseBytes(manifest = build, path = '/builds/launch-guard.so') {
+  const r = await fetch(path, {
     redirect: 'error',
     credentials: 'omit',
     cache: 'no-store',
   })
   if (!r.ok) throw Error('Launch binary unavailable.')
   const bytes = Buffer.from(await r.arrayBuffer())
-  await checkBinary(bytes)
+  await checkBinary(bytes, manifest)
   return bytes
 }
 // Finalized history survives reloads and includes failed attempts. Cache only
 // public finalized fees in this browser session, never signed transactions.
 const confirmedFees = new Map<string, number>()
-async function feesPaid(history: { signature: string }[], completed: number) {
+export async function feesPaid(
+  history: { signature: string }[],
+  completed: number,
+  address = pins.buffer,
+  payers = [payer],
+) {
   if (history.length < completed || history.length >= 200)
     throw Error('Incomplete buffer history. Refresh after finalization.')
   let total = 0
   for (const { signature } of history) {
     if (!/^[1-9A-HJ-NP-Za-km-z]{80,90}$/.test(signature)) throw Error('Invalid deployment history.')
-    if (!confirmedFees.has(signature)) {
+    const key = address + signature
+    if (!confirmedFees.has(key)) {
       const tx = await rpc('getTransaction', [
         signature,
         { encoding: 'json', commitment: 'finalized', maxSupportedTransactionVersion: 0 },
@@ -240,12 +261,12 @@ async function feesPaid(history: { signature: string }[], completed: number) {
         !Number.isSafeInteger(tx.meta.fee) ||
         tx.meta.fee < 5000 ||
         tx.transaction?.signatures?.[0] !== signature ||
-        !tx.transaction.message.accountKeys.includes(pins.buffer)
+        !tx.transaction.message.accountKeys.includes(address)
       )
         throw Error('Unable to reconcile a previous attempt. Check the last receipt.')
-      confirmedFees.set(signature, tx.transaction.message.accountKeys[0] === payer ? tx.meta.fee : 0)
+      confirmedFees.set(key, payers.includes(tx.transaction.message.accountKeys[0]) ? tx.meta.fee : 0)
     }
-    total += confirmedFees.get(signature)!
+    total += confirmedFees.get(key)!
   }
   return total
 }
@@ -266,8 +287,8 @@ export async function deploymentReview(bytes: Buffer, minSlot = 0) {
   return review
 }
 async function readDeployment(bytes: Buffer, floor: number) {
-  const { deployedSlot, slot, buffer, wallet } = await mainnetState(multiple, floor)
-  if (deployedSlot) return { complete: true as const, deployedSlot, slot }
+  const { deployedSlot, slot, buffer, wallet, generation } = await mainnetState(multiple, floor)
+  if (deployedSlot) return { complete: true as const, deployedSlot, slot, generation }
   if (
     !wallet ||
     wallet.executable ||

@@ -17,9 +17,9 @@ import {
   walletAddress,
   type Terms,
 } from './venue.ts'
-import { reserves, supplies, sha, type LaunchSpec, type Scenario, rehearse, modes } from './policy.ts'
+import { decodeProfile, sha, type LaunchSpec, type Scenario, rehearse, modes } from './policy.ts'
 import { networks, assertLocation, type Network } from './networks.ts'
-import { mainnetState } from './mainnet.ts'
+import { mainnetState, originalSlot } from './mainnet.ts'
 import build from './build.json' with { type: 'json' }
 
 import { tokenAccount, tokens, maxBuy, swapInstructions, type Order, type Trade } from './trades.ts'
@@ -251,10 +251,10 @@ export function launchClient(network: Network) {
   async function readiness() {
     await cluster()
     if (main) {
-      const { deployedSlot, slot } = await mainnetState(multiple)
+      const { deployedSlot, slot, generation, binary } = await mainnetState(multiple)
       if (!deployedSlot)
         throw Error('Mainnet activation pending. The launch guard has not been deployed yet.')
-      return { slot, binary: build.binary, deployedSlot }
+      return { slot, binary, deployedSlot, generation }
     }
     const {
       accounts: [guard, pd, venue, amm, fee],
@@ -275,7 +275,7 @@ export function launchClient(network: Network) {
       throw Error('Guard missing or deployed bytes changed. Signing disabled.')
     if (!venue?.executable || !amm?.executable || fee?.owner.toString() !== DAMM)
       throw Error('Required Meteora programs or fee configuration unavailable.')
-    return { slot, binary: build.binary, deployedSlot: Number(pd.data.readBigUInt64LE(4)) }
+    return { slot, generation: 1, binary: build.binary, deployedSlot: Number(pd.data.readBigUInt64LE(4)) }
   }
   const pkBytes = (b: Uint8Array) => new PublicKey(b)
   const balance = async (s: string) => {
@@ -405,7 +405,7 @@ export function launchClient(network: Network) {
     if (!rehearse(spec, mode).passed || mode !== modes[0])
       throw Error('Reset the failed scenario before preparing a launch.')
     walletAddress(actor)
-    await readiness()
+    const proof = await readiness()
     const config = Keypair.generate(),
       mint = Keypair.generate()
     const { terms, ixs, hash } = await instructions(
@@ -415,12 +415,19 @@ export function launchClient(network: Network) {
       String(mint.publicKey),
       network,
     )
+    if (proof.generation !== terms.version)
+      throw Error('This target requires a different guard version. Refresh the launchpad.')
     return review('Launch', terms, hash, actor, ixs, [config, mint])
   }
   async function signSend(plan: Plan, w: Wallet, save: (sig: string) => void) {
     if (!w?.signTransaction || String(w.publicKey) !== plan.actor)
       throw Error('Reconnect the reviewed wallet.')
-    await readiness()
+    const checkVersion = async () => {
+      const proof = await readiness()
+      if (plan.action === 'Launch' && plan.terms.version !== proof.generation)
+        throw Error('Guard changed. Prepare a new launch.')
+    }
+    await checkVersion()
     const route = plan.route
     const verifyPlan = () => {
       assertLocation(network, route)
@@ -471,7 +478,7 @@ export function launchClient(network: Network) {
     }
     if (now !== plan.balance || now - result.after !== plan.debit || String(w.publicKey) !== plan.actor)
       throw Error('Wallet balance or simulated debit changed. Please review again.')
-    if (main) await readiness()
+    if (main) await checkVersion()
     else await cluster()
     await fresh()
     verifyPlan()
@@ -500,7 +507,12 @@ export function launchClient(network: Network) {
       sig,
       { encoding: 'base64', commitment: 'finalized', maxSupportedTransactionVersion: 0 },
     ])
-    if (!r?.meta || r.meta.err || r.slot < proof.deployedSlot)
+    if (
+      !r?.meta ||
+      r.meta.err ||
+      !Number.isSafeInteger(r.slot) ||
+      r.slot < (main && proof.generation === 2 ? originalSlot : proof.deployedSlot)
+    )
       throw Error('No successful finalized launch for this build yet. Recheck the signature.')
     const tx = wireTx(r.transaction[0]),
       m = tx.message,
@@ -517,7 +529,14 @@ export function launchClient(network: Network) {
     const [creator, config, pool, mint, partner] = ixs[4].accountKeyIndexes.map((n) =>
       String(m.staticAccountKeys[n]),
     )
-    const [, index, creatorPct] = ixs[4].data
+    const [tag, index, creatorPct] = ixs[4].data
+    // Upgrades take effect in the next slot. A v1 receipt can share the upgrade slot.
+    if (
+      tag === 1
+        ? proof.generation === 2 && r.slot > proof.deployedSlot
+        : proof.generation !== 2 || r.slot <= proof.deployedSlot
+    )
+      throw Error('Launch version does not match the deployment slot.')
     const { name, symbol, uri } = d
       .getInitializeVirtualPoolWithSplTokenInstructionDataDecoder()
       .decode(ixs[3].data).params
@@ -525,8 +544,7 @@ export function launchClient(network: Network) {
       name,
       symbol,
       uri,
-      supply: supplies[Math.floor(index / reserves.length)],
-      reserve: reserves[index % reserves.length],
+      ...decodeProfile(tag, index),
       creatorPct,
       partner,
     }

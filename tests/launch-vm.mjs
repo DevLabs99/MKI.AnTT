@@ -26,7 +26,9 @@ import { recordProgram, unpack, header } from '../src/launch/record.ts'
 import { uploadPlan } from '../src/launch/upload.ts'
 import { blank } from '../src/launch/profile.ts'
 import { checkBinary } from '../src/launch/mainnet.ts'
-const main = process.argv.includes('--mainnet')
+const graduation = process.argv.includes('--graduation')
+const main = graduation || process.argv.includes('--mainnet')
+const targets = graduation ? Array.from({ length: 401 }, (_, i) => String(i + 100)) : reserves
 const chain = main ? networks.mainnet : networks.devnet
 const PROGRAM = main ? chain.program : DEV_PROGRAM
 const key = () => Keypair.generate(),
@@ -35,8 +37,14 @@ const key = () => Keypair.generate(),
   partner = String(key().publicKey)
 const dir = main ? '.build/launch-mainnet/' : '.build/launch/',
   read = (n) => fs.readFileSync(dir + n)
-const guard = fs.readFileSync(process.env.MKI_GUARD || 'public/builds/launch-guard.so')
-if (main) await checkBinary(guard)
+const guard = fs.readFileSync(
+  process.env.MKI_GUARD ||
+    (graduation ? 'public/builds/launch-guard-v2.so' : 'public/builds/launch-guard.so'),
+)
+if (graduation) {
+  const meta = JSON.parse(fs.readFileSync('src/launch/graduation.json'))
+  assert.equal(await sha(guard), meta.binary)
+} else if (main) await checkBinary(guard)
 const vm = new LiteSVM().withLogBytesLimit(23000n)
 if (main) {
   const clock = vm.getClock()
@@ -44,7 +52,7 @@ if (main) {
   clock.unixTimestamp = BigInt(Math.floor(Date.now() / 1000)) - 120n
   vm.setClock(clock)
 }
-vm.airdrop(who, 50000000000n)
+vm.airdrop(who, graduation ? 1_200_000_000_000n : 50000000000n)
 for (const [file, id, expected] of main
   ? [
       ['dbc', DBC, 'e2bfc853c1a1778dd8ee40ea9a0f3edf5587442360c57c685e7e3024ad0cad47'],
@@ -91,7 +99,7 @@ function acc(addr) {
   return a?.exists ? { owner: pk(a.programAddress), data: a.data } : null
 }
 const dec = k.getTransactionDecoder()
-async function execute(ixs, signers = [], shouldFail = false) {
+async function execute(ixs, signers = [], shouldFail = false, failureProgram = PROGRAM) {
   const tx = message(who, ixs, vm.latestBlockhash())
   tx.sign([user, ...signers.filter((x) => x.secretKey)])
   for (const s of signers.filter((x) => !x.secretKey)) {
@@ -107,18 +115,18 @@ async function execute(ixs, signers = [], shouldFail = false) {
   if (shouldFail) {
     assert(failed)
     const log = result.meta().logs().join('\n')
-    assert(log.includes(PROGRAM + ' failed'), log)
+    assert(log.includes(failureProgram + ' failed'), log)
     return log.split('\n').at(-1)
   }
   return Number(result.computeUnitsConsumed())
 }
-async function launch(spec, change) {
+async function launch(spec, change, failureProgram) {
   const mint = key(),
     cfg = key()
   const plan = await instructions(spec, who, String(cfg.publicKey), String(mint.publicKey), chain.name)
   const { ixs, terms } = plan
   if (change) await change(ixs, terms)
-  const result = await execute(ixs, [cfg, mint], !!change)
+  const result = await execute(ixs, [cfg, mint], !!change, failureProgram)
   if (change) {
     for (const a of [terms.config, terms.pool, terms.mint, terms.metadata])
       assert(!acc(a), 'Rollback failed')
@@ -129,7 +137,7 @@ async function launch(spec, change) {
   console.log('Launch', spec.supply, spec.reserve, spec.creatorPct, result, 'CU')
   return terms
 }
-const demo = { ...defaults, partner }
+const demo = { ...defaults, partner, reserve: graduation ? '500' : defaults.reserve }
 if (main) {
   const profile = {
     ...blank,
@@ -163,7 +171,7 @@ if (main) {
 const terms = await launch(demo)
 demo.uri = '' // Leave packet room for intentional account and instruction mutations.
 for (const supply of supplies)
-  for (const reserve of reserves)
+  for (const reserve of targets)
     if (supply !== demo.supply || reserve !== demo.reserve)
       await launch({ ...demo, supply, reserve, creatorPct: supply === supplies[0] ? 100 : 0, partner: '' })
 await launch(demo, (ixs) => {
@@ -191,9 +199,28 @@ await launch(
   }),
 )
 await launch(
-  { ...demo, reserve: '0.1' },
+  { ...demo, reserve: graduation ? '499' : '0.1' },
   changeConfig((c) => Object.assign(c, shape(demo))),
 )
+if (graduation) {
+  // DBC detects this inconsistent supply before invoking the guard.
+  await launch(
+    demo,
+    changeConfig((c) => {
+      c.migrationQuoteThreshold -= 1n
+    }),
+    DBC,
+  )
+  for (const id of [0x0101, 0x1fff, 0x2000, 0x2322, 0xffff]) {
+    await launch(demo, (ixs) => ixs[4].data.writeUInt16BE(id, 0))
+  }
+  await launch(
+    demo,
+    changeConfig((c) => {
+      c.curve[0].liquidity -= 1n
+    }),
+  )
+}
 const transport = async ({ payload: { id, method, params } }) => {
   const raw = (s) => {
     const a = vm.getAccount(s)
@@ -230,19 +257,28 @@ globalThis.fetch = async (url, init) => {
 const client = new d.DynamicBondingCurveClient(rpc)
 const payer = k.createNoopSigner(who),
   pool = terms.pool
-const migrate = async () => {
+const migrate = async (early = false) => {
   const r = await client.migration.migrateToDammV2({ payer, pool })
   return execute(
     [ComputeBudgetProgram.setComputeUnitLimit({ units: 750000 }), ...r.instructions.map(toWeb3)],
     [r.firstPositionNftKeypair, r.secondPositionNftKeypair],
+    early,
+    DBC,
   )
+}
+if (graduation) {
+  assert.match(await migrate(true), /0x1786/)
+  const before = decodeLaunch(acc(terms.config), acc(pool), acc(terms.mint), terms)
+  assert.equal(before.quote, 0n)
+  assert(!before.migrated)
+  console.log('Blocked early migration before the reserve was reached')
 }
 const r = await client.pool.swap2({
   owner: payer,
   pool,
   swapBaseForQuote: false,
   swapMode: d.SwapMode.PartialFill,
-  amountIn: 11000000n,
+  amountIn: graduation ? 510_000_000_000n : 11000000n,
   minimumAmountOut: 1n,
   referralTokenAccount: null,
 })
@@ -268,7 +304,7 @@ assert(poolLock(acc(amm), terms.mint).fullyLocked)
 console.log('Verified DAMM v2 pool', amm)
 
 if (main) {
-  const second = await launch({ ...demo, uri: '', reserve: '0.1' })
+  const second = await launch({ ...demo, uri: '', reserve: graduation ? '237' : '0.1' })
   const pair = await d.deriveDammV2PoolAddress(DAMM_CONFIG, second.mint, WSOL)
   const checkTrade = async (t, amm, side, input, creatorBuy = false) => {
     const clock = vm.getClock()

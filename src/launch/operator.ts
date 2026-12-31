@@ -37,18 +37,23 @@ export async function checkProtection() {
   )
     throw Error('Unrecognised wallet protection program. Nothing submitted.')
 }
-export function payerProtection(floor: number) {
+export function payerProtection(floor: number, actor = payer) {
   const data = Buffer.from('0605030000000000000000000403000001000000000000000000', 'hex')
   data.writeBigUInt64LE(BigInt(floor), 4)
   return new TransactionInstruction({
     programId: pk(protection),
-    keys: [{ pubkey: pk(payer), isWritable: false, isSigner: false }],
+    keys: [{ pubkey: pk(actor), isWritable: false, isSigner: false }],
     data,
   })
 }
 // Rebuild from our own deployment template. Byte-compare the entire serialized
 // message, allowing only bounded compute settings and equivalent account ordering.
-export function reconstruct(ixs: TransactionInstruction[], hash: string, signed: VersionedTransaction) {
+export function reconstruct(
+  ixs: TransactionInstruction[],
+  hash: string,
+  signed: VersionedTransaction,
+  actor = payer,
+) {
   const m = signed.message
   if (
     m.version !== 0 ||
@@ -87,11 +92,11 @@ export function reconstruct(ixs: TransactionInstruction[], hash: string, signed:
     if (data.length !== 26) throw Error(changed)
     floor = Number(data.readBigUInt64LE(4))
     if (!Number.isSafeInteger(floor) || floor <= 0) throw Error(changed)
-    expected.push(payerProtection(floor))
+    expected.push(payerProtection(floor, actor))
   }
-  const base = message(payer, expected, hash).message
+  const base = message(actor, expected, hash).message
   const keys = m.staticAccountKeys
-  if (base.version !== 0 || keys.length !== base.staticAccountKeys.length || String(keys[0]) !== payer)
+  if (base.version !== 0 || keys.length !== base.staticAccountKeys.length || String(keys[0]) !== actor)
     throw Error(changed)
   const translate = (i: number) => {
     const index = keys.findIndex((k) => k.equals(base.staticAccountKeys[i]))
@@ -121,16 +126,13 @@ export async function verifyOperator(
   wallet: Wallet,
   ixs: TransactionInstruction[],
   original: VersionedTransaction,
+  actor = payer,
 ) {
   const result = await wallet.signTransaction(VersionedTransaction.deserialize(original.serialize()))
   const approved = VersionedTransaction.deserialize(result.serialize())
-  const { tx, floor, cost } = reconstruct(ixs, original.message.recentBlockhash, approved)
-  await validateWallet(
-    wallet,
-    { actor: payer, wire: Buffer.from(tx.serialize()).toString('base64') },
-    approved,
-  )
-  tx.addSignature(pk(payer), new Uint8Array(approved.signatures[0]))
+  const { tx, floor, cost } = reconstruct(ixs, original.message.recentBlockhash, approved, actor)
+  await validateWallet(wallet, { actor, wire: Buffer.from(tx.serialize()).toString('base64') }, approved)
+  tx.addSignature(pk(actor), new Uint8Array(approved.signatures[0]))
   if (floor) await checkProtection()
   return { tx, floor, cost }
 }

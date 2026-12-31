@@ -10,7 +10,7 @@ import {
   TransactionMessage,
 } from '@solana/web3.js'
 import * as dbc from '@meteora-ag/dynamic-bonding-curve-sdk'
-import { reserves, thresholds, validate, sha, serialise, type LaunchSpec } from './policy.ts'
+import { rangeBase, reserveLamports, validate, sha, serialise, type LaunchSpec } from './policy.ts'
 
 import { networks, type Network } from './networks.ts'
 export const PROGRAM = networks.devnet.program
@@ -110,6 +110,8 @@ export async function instructions(
     throw Error('Token profile belongs to a different network.')
   const index = validate(spec),
     partner = walletAddress(spec.partner || creator)
+  if (index >= rangeBase && network !== 'mainnet')
+    throw Error('Whole SOL targets from 100 to 500 require mainnet.')
   const payer = createNoopSigner(walletAddress(creator)),
     config = createNoopSigner(walletAddress(configKey)),
     baseMint = createNoopSigner(walletAddress(mint))
@@ -163,7 +165,7 @@ export async function instructions(
       isSigner: i === 0 || i === 1 || i === 3,
       isWritable: false,
     })),
-    data: Buffer.from([1, index, spec.creatorPct]),
+    data: Buffer.from([index >= rangeBase ? index >> 8 : 1, index & 255, spec.creatorPct]),
   })
   const ixs = [
     ComputeBudgetProgram.setComputeUnitLimit({ units: 400000 }),
@@ -173,7 +175,7 @@ export async function instructions(
     guard,
   ]
   const terms = {
-    version: 1,
+    version: index >= rangeBase ? 2 : 1,
     cluster: chain.genesis,
     guard: chain.program,
     dbc: DBC,
@@ -189,7 +191,7 @@ export async function instructions(
     units: spec.supply,
     decimals: 6,
     creatorPct: spec.creatorPct,
-    threshold: thresholds[reserves.indexOf(spec.reserve)],
+    threshold: reserveLamports(spec.reserve),
     permanentlyLockedPct: 100,
     curveFeeBps: 100,
     graduationProgram: DAMM,

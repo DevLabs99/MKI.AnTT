@@ -23,6 +23,7 @@ export const networks = {
     metadata: '/t/',
   },
 } as const
+export const upgradeRoute = networks.mainnet.route + '/upgrade'
 export const deploymentRoute = networks.mainnet.route + '/deploy'
 export const routeNetwork = (hash: string): Network =>
   hash === networks.mainnet.route || hash.startsWith(networks.mainnet.route + '/') ? 'mainnet' : 'devnet'

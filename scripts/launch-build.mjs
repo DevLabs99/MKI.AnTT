@@ -3,8 +3,13 @@ import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { digest } from '../src/engine.ts'
 import { checker } from '../lab/prove.mjs'
+const graduation = process.argv.includes('--graduation')
+const name = graduation ? 'Graduation' : 'Rules'
+const manifest = graduation ? 'src/launch/graduation.json' : 'src/launch/build.json'
+const binary = graduation ? 'public/builds/launch-guard-v2.so' : 'public/builds/launch-guard.so'
+if (graduation) await import('./launch-rounding.mjs')
 const sources = Object.fromEntries(
-  ['lean', 'antt'].map((k) => [k, readFileSync('proofs/launch/Rules.' + k, 'utf8')]),
+  ['lean', 'antt'].map((k) => [k, readFileSync('proofs/launch/' + name + '.' + k, 'utf8')]),
 )
 const models = await digest(JSON.stringify(sources))
 if (!process.argv.includes('--compile-only')) {
@@ -15,8 +20,8 @@ if (!process.argv.includes('--compile-only')) {
   }
 }
 if (process.argv.includes('--check')) {
-  const meta = JSON.parse(readFileSync('src/launch/build.json'))
-  const elf = readFileSync('public/builds/launch-guard.so')
+  const meta = JSON.parse(readFileSync(manifest))
+  const elf = readFileSync(binary)
   if (
     meta.target !== 'sbpfv3-solana-solana' ||
     elf.readUInt32LE(48) !== 3 ||
@@ -57,6 +62,7 @@ const compile = () => {
       'sbpfv3-solana-solana',
       '--release',
       '--locked',
+      ...(graduation ? ['--features', 'graduation'] : []),
     ],
     { stdio: 'inherit', env },
   )
@@ -85,6 +91,6 @@ console.log(info)
 if (!process.argv.includes('--compile-only')) {
   execFileSync(cargo, ['clean', '--manifest-path', crate + '/Cargo.toml'], { env })
   if (!elf.equals(compile())) throw Error('Clean build differs')
-  writeFileSync('public/builds/launch-guard.so', elf)
-  writeFileSync('src/launch/build.json', JSON.stringify(info, null, 2) + '\n')
+  writeFileSync(binary, elf)
+  writeFileSync(manifest, JSON.stringify(info, null, 2) + '\n')
 }
