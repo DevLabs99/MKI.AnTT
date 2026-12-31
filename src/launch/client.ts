@@ -1,3 +1,11 @@
+import {
+  checkPoolFees,
+  claimInstructions,
+  checkClaimResult,
+  checkClaimDebit,
+  type ClaimAction,
+  type Claim,
+} from './rewards.ts'
 import { getPoolDecoder, POOL_DISCRIMINATOR } from '@meteora-ag/cp-amm-sdk'
 import { Buffer } from 'buffer'
 import { Keypair, PublicKey, VersionedTransaction, ComputeBudgetProgram } from '@solana/web3.js'
@@ -36,7 +44,7 @@ export const acct = (a: StoredAccount | null) =>
   a && { ...a, data: Buffer.from(a.data[0], 'base64'), owner: pk(a.owner) }
 type Signer = Keypair | k.KeyPairSigner
 export type Plan = {
-  action: 'Launch' | 'Buy' | 'Sell' | 'Graduate'
+  action: 'Launch' | 'Buy' | 'Sell' | 'Graduate' | ClaimAction
   terms: Terms
   hash: string
   actor: string
@@ -49,10 +57,12 @@ export type Plan = {
   balance: number
   route?: string
   trade?: Trade
+  claim?: Claim
+  deposit?: number
   received?: bigint
 }
 const wireTx = (wire: string) => VersionedTransaction.deserialize(Buffer.from(wire, 'base64'))
-export function poolLock(account: ReturnType<typeof acct>, mint: string) {
+export function poolLock(account: ReturnType<typeof acct>, mint: string, terms?: Terms) {
   if (!account || account.owner.toString() !== DAMM) throw Error('Missing or invalid graduated pool.')
   const pool = getPoolDecoder().decode(account.data)
   if (
@@ -64,6 +74,7 @@ export function poolLock(account: ReturnType<typeof acct>, mint: string) {
     pool.permanentLockLiquidity > pool.liquidity
   )
     throw Error('Unexpected DAMM pair or no permanent liquidity lock.')
+  if (terms) checkPoolFees(pool, terms)
   return {
     permanent: pool.permanentLockLiquidity,
     total: pool.liquidity,
@@ -291,6 +302,7 @@ export function launchClient(network: Network) {
     ixs: Parameters<typeof message>[1],
     signers: Signer[],
     trade?: Trade,
+    claim?: Claim,
   ): Promise<Plan> {
     const available = await balance(actor)
     if (available <= 0)
@@ -304,7 +316,7 @@ export function launchClient(network: Network) {
     ).value
     const tx = message(actor, ixs, blockhash),
       wire = encode(tx)
-    const report = await simulate(wire, actor, terms, action, false, trade)
+    const report = await simulate(wire, actor, terms, action, false, trade, claim)
     const fee = (
       await rpc('getFeeForMessage', [
         Buffer.from(tx.message.serialize()).toString('base64'),
@@ -318,14 +330,17 @@ export function launchClient(network: Network) {
       fee <= 0 ||
       fee > 30000 ||
       !Number.isSafeInteger(debit) ||
-      (action !== 'Sell' && debit < fee) ||
+      (!claim && action !== 'Sell' && debit < fee) ||
       debit > Number(trade?.input ?? 0n) + 35000000 ||
       debit >= available ||
       !Number.isSafeInteger(expiry)
     )
       throw Error('Debit or fee outside the review limit. Refresh and review again.')
+    if (claim) checkClaimDebit(claim, report.deposit, fee, debit)
     return {
       action,
+      claim,
+      deposit: report.deposit,
       terms,
       hash,
       actor,
@@ -348,8 +363,9 @@ export function launchClient(network: Network) {
     action: Plan['action'],
     sigVerify: boolean,
     trade?: Trade,
+    claim?: Claim,
   ) {
-    const amm = await d.deriveDammV2PoolAddress(DAMM_CONFIG, k.address(t.mint), WSOL)
+    const amm = await d.deriveDammV2PoolAddress(t.graduationConfig, k.address(t.mint), WSOL)
     const { value: v } = await rpc('simulateTransaction', [
       wire,
       {
@@ -364,7 +380,8 @@ export function launchClient(network: Network) {
             t.pool,
             t.mint,
             amm,
-            ...(trade ? [tokenAccount(actor, t.mint), tokenAccount(actor, WSOL)] : []),
+            ...(trade || claim ? [tokenAccount(actor, t.mint), tokenAccount(actor, WSOL)] : []),
+            ...(claim?.position ? [claim.position] : []),
           ],
         },
       },
@@ -375,10 +392,13 @@ export function launchClient(network: Network) {
           JSON.stringify(v.err).slice(0, 130) +
           '. Check the balance and curve state.',
       )
-    const [payer, cfg, pool, mint, graduated, holding, wrapped] = (v.accounts as StoredAccount[]).map(acct)
+    const [payer, cfg, pool, mint, graduated, holding, wrapped, position] = (
+      v.accounts as StoredAccount[]
+    ).map(acct)
     if (!payer || !Number.isSafeInteger(payer.lamports) || !v.unitsConsumed)
       throw Error('Simulation did not return all account data.')
     const state = decodeLaunch(cfg, pool, mint, t, action === 'Launch')
+    const deposit = claim ? checkClaimResult(claim, t, state.creatorFees, graduated, position, holding) : 0
     if (trade) {
       if (
         (wrapped &&
@@ -389,14 +409,15 @@ export function launchClient(network: Network) {
         state.migrated !== (trade.venue === 'DAMM v2')
       )
         throw Error('Unexpected post-trade state. Refresh the report.')
-      if (state.migrated) poolLock(graduated, t.mint)
+      if (state.migrated) poolLock(graduated, t.mint, t)
     }
     if (trade?.fill && (state.quote < t.threshold || state.progress !== 2))
       throw Error('Simulated purchase did not fill the reserve.')
-    if (action === 'Graduate' && (!state.migrated || !poolLock(graduated, t.mint).fullyLocked))
+    if (action === 'Graduate' && (!state.migrated || !poolLock(graduated, t.mint, t).fullyLocked))
       throw Error('Migration did not create the expected pool.')
     return {
       after: payer.lamports,
+      deposit,
       compute: v.unitsConsumed as number,
       tokensAfter: trade ? tokens(holding, actor, t.mint) : 0n,
     }
@@ -470,7 +491,8 @@ export function launchClient(network: Network) {
     const wire = encode(tx),
       sig = sigOf(tx)
     const now = await balance(plan.actor),
-      result = await simulate(wire, plan.actor, plan.terms, plan.action, true, plan.trade)
+      result = await simulate(wire, plan.actor, plan.terms, plan.action, true, plan.trade, plan.claim)
+    if (plan.claim) checkClaimDebit(plan.claim, result.deposit, plan.fee, now - result.after)
     if (plan.trade) {
       await recheckHoldings(plan)
       const received = checkSwapResult(plan.trade, result.tokensAfter, now - result.after, plan.fee)
@@ -516,20 +538,24 @@ export function launchClient(network: Network) {
       throw Error('No successful finalized launch for this build yet. Recheck the signature.')
     const tx = wireTx(r.transaction[0]),
       m = tx.message,
-      ixs = m.compiledInstructions
+      ixs = m.compiledInstructions,
+      guard = ixs.at(-1)
     if (
       sigOf(tx) !== sig ||
       m.version !== 0 ||
-      ixs.length !== 5 ||
+      !guard ||
       m.addressTableLookups.length ||
-      String(m.staticAccountKeys[ixs[4].programIdIndex]) !== PROGRAM ||
-      ixs[4].data.length !== 3
+      String(m.staticAccountKeys[guard.programIdIndex]) !== PROGRAM ||
+      (guard.data[0] === 1
+        ? ixs.length !== 5 || guard.data.length !== 3
+        : ixs.length !== 4 || guard.data.length !== 7)
     )
       throw Error('This is not a guarded MKI launch.')
-    const [creator, config, pool, mint, partner] = ixs[4].accountKeyIndexes.map((n) =>
+    const [creator, config, pool, mint, partner] = guard.accountKeyIndexes.map((n) =>
       String(m.staticAccountKeys[n]),
     )
-    const [tag, index, creatorPct] = ixs[4].data
+    const args = Buffer.from(guard.data)
+    const [tag, index, creatorPct] = args
     // Upgrades take effect in the next slot. A v1 receipt can share the upgrade slot.
     if (
       tag === 1
@@ -539,12 +565,13 @@ export function launchClient(network: Network) {
       throw Error('Launch version does not match the deployment slot.')
     const { name, symbol, uri } = d
       .getInitializeVirtualPoolWithSplTokenInstructionDataDecoder()
-      .decode(ixs[3].data).params
+      .decode(ixs[ixs.length - 2].data).params
     const spec = {
       name,
       symbol,
       uri,
       ...decodeProfile(tag, index),
+      ...(tag === 1 ? {} : { curveFeeBps: args.readUInt16LE(3), poolFeeBps: args.readUInt16LE(5) }),
       creatorPct,
       partner,
     }
@@ -556,13 +583,13 @@ export function launchClient(network: Network) {
       )
     )
       throw Error('Transaction differs from the specified launch.')
-    const amm = await d.deriveDammV2PoolAddress(DAMM_CONFIG, k.address(mint), WSOL)
+    const amm = await d.deriveDammV2PoolAddress(terms.graduationConfig, k.address(mint), WSOL)
     const {
       accounts: [c, p, t, graduated],
       slot,
     } = await multiple([config, pool, mint, amm], r.slot)
     const current = decodeLaunch(c, p, t, terms)
-    const liquidity = current.migrated ? poolLock(graduated, mint) : null
+    const liquidity = current.migrated ? poolLock(graduated, mint, terms) : null
     return {
       terms,
       hash,
@@ -602,7 +629,7 @@ export function launchClient(network: Network) {
     if (current.quote >= terms.threshold) throw Error('Reserve reached. Refresh before graduation.')
     return planTrade(report, actor, {
       side: 'Buy',
-      input: maxBuy(terms.threshold - current.quote),
+      input: maxBuy(terms.threshold - current.quote, terms.curveFeeBps),
       fill: true,
     })
   }
@@ -630,6 +657,15 @@ export function launchClient(network: Network) {
     const { trade, ixs } = await swapInstructions(report, actor, holdingsNow.tokens, order)
     return review(order.side, terms, hash, actor, ixs, [], trade)
   }
+  async function prepareClaim(sig: string, actor: string, action: ClaimAction) {
+    const report = await receipt(sig)
+    const { terms, hash } = report
+    const {
+      accounts: [token],
+    } = await multiple([tokenAccount(actor, terms.mint)], report.observedSlot)
+    const { claim, ixs, signers } = await claimInstructions(report, actor, action, token)
+    return review(action, terms, hash, actor, ixs, signers, undefined, claim)
+  }
   async function prepareTrade(sig: string, actor: string, order: Order) {
     return planTrade(await receipt(sig), actor, order)
   }
@@ -648,6 +684,7 @@ export function launchClient(network: Network) {
     follow,
     holdings,
     prepareTrade,
+    prepareClaim,
     explorer,
   }
 }

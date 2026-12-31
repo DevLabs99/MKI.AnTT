@@ -5,12 +5,18 @@ import { Keypair, VersionedTransaction } from '@solana/web3.js'
 import {
   decodeProfile,
   defaults,
+  rewardBps,
+  rewardExample,
+  rewardChoices,
+  feeRates,
+  compare,
   reserves,
   supplies,
   wholeTarget,
   validate,
   rules,
 } from '../src/launch/policy.ts'
+import { maxBuy } from '../src/launch/trades.ts'
 import { pk, instructions, message } from '../src/launch/venue.ts'
 import { checkBinary, payer, loader } from '../src/launch/mainnet.ts'
 import { uploadStep, feesPaid } from '../src/launch/deploy.ts'
@@ -27,7 +33,7 @@ import pins from '../src/launch/mainnet.json' with { type: 'json' }
 import plan from '../src/launch/upgrade-plan.json' with { type: 'json' }
 import build from '../src/launch/graduation.json' with { type: 'json' }
 const elf = readFileSync('public/builds/launch-guard-v2.so')
-const rent = { buffer: 42881475, data: 42902075, tx: 1302950, proposal: 1251450, existing: 28523275 }
+const rent = { buffer: 42922675, data: 42943275, tx: 1302950, proposal: 1251450, existing: 28523275 }
 const account = (owner, lamports, data = Buffer.alloc(0)) => ({
   owner: pk(owner),
   lamports,
@@ -91,8 +97,8 @@ test('v2 instructions fit the largest metadata packet and are confined to mainne
       const { terms, ixs } = await instructions(spec, actor, cfg, mint, 'mainnet')
       assert.equal(terms.version, 2)
       assert.equal(terms.threshold, BigInt(reserve) * 1000000000n)
-      assert.equal(ixs[4].data.length, 3)
-      assert.deepEqual(decodeProfile(...ixs[4].data), { supply, reserve })
+      assert.equal(ixs.at(-1).data.length, 7)
+      assert.deepEqual(decodeProfile(...ixs.at(-1).data), { supply, reserve })
       assert(message(actor, ixs, pins.genesis).serialize().length <= 1232)
       await assert.rejects(
         instructions({ ...spec, uri: '' }, actor, cfg, mint, 'devnet'),
@@ -103,17 +109,17 @@ test('v2 instructions fit the largest metadata packet and are confined to mainne
 test('upgrade limits include both members, failed attempts and adjusted priority fees', async (t) => {
   assert.equal(steps, 22)
   assert.deepEqual(costs(rent, 0, 0), {
-    upfront: 45567875,
-    net: 17065200,
+    upfront: 45609075,
+    net: 17106400,
     refund: 28502675,
-    debit: 42887475,
+    debit: 42928675,
     cost: 6000,
   })
-  assert.equal(costs(rent, 21 * 65000, 21, 65000).upfront, 46865875)
-  assert.equal(costs(rent, 21 * 65000, 21, 65000).net, 18363200)
+  assert.equal(costs(rent, 21 * 65000, 21, 65000).upfront, 46907075)
+  assert.equal(costs(rent, 21 * 65000, 21, 65000).net, 18404400)
   assert.throws(() => costs(rent, 21 * 65000, 21, 65001))
-  assert.throws(() => costs(rent, 1432126, 0))
-  assert.throws(() => costs({ ...rent, existing: rent.existing - 1934801 }, 0, 0))
+  assert.throws(() => costs(rent, 1390926, 0))
+  assert.throws(() => costs({ ...rent, existing: rent.existing - 1893601 }, 0, 0))
   assert.throws(() => costs(rent, 0, 1))
   const attempts = pins.operators.map((actor, i) => ({ actor, signature: String(i + 1).repeat(88) }))
   t.mock.method(globalThis, 'fetch', async (_, o) => {
@@ -175,5 +181,44 @@ test('proposal and execution cannot interchange signers or substitute instructio
     assert.equal(reconstruct(ixs, pins.genesis, tx, actor).cost, 6000)
     tx.message.compiledInstructions.at(-2).data[0] ^= 1
     assert.throws(() => reconstruct(ixs, pins.genesis, tx, actor))
+  }
+})
+test('pre- and post-bond rates are independent, net of protocol fees, and bound into the launch', async () => {
+  const spec = { ...defaults, reserve: '300', creatorPct: 100, curveFeeBps: 375, poolFeeBps: 25 }
+  assert.deepEqual(rewardExample(375), {
+    creator: 30000000n,
+    partner: 0n,
+    gross: 37500000n,
+    protocol: 7500000n,
+  })
+  assert.equal(rewardExample(375, 60).creator, 18000000n)
+  assert.equal(rewardBps(375, 60), 180)
+  assert.equal(rewardBps(375), 300)
+  assert.equal(rewardBps(100), 80)
+  assert.equal(rewardChoices.at(-1), 375)
+  assert.equal(rewardChoices.length, 15)
+  const keys = Array.from({ length: 3 }, () => String(Keypair.generate().publicKey))
+  const sample = (s) => instructions(s, ...keys, 'mainnet')
+  const a = await sample(spec)
+  assert.equal(a.ixs.at(-1).data.readUInt16LE(3), 375)
+  assert.equal(a.ixs.at(-1).data.readUInt16LE(5), 25)
+  for (const field of ['curveFeeBps', 'poolFeeBps']) {
+    const changed = { ...spec, [field]: 125 }
+    assert.notEqual(a.hash, (await sample(changed)).hash)
+    assert.match(compare(spec, rules(changed)).join(' '), /fee changed/)
+    for (const n of [0, 1, 9, 375.1, 376, -1, NaN, Infinity, '100', null])
+      assert.throws(() => feeRates({ ...spec, [field]: n }))
+  }
+  assert.throws(() => feeRates({ ...spec, curveFeeBps: 24 }))
+  assert.throws(() => feeRates({ ...spec, reserve: '1' }))
+  for (const gross of rewardChoices) {
+    const target = 300000000000n
+    const n = maxBuy(target, gross)
+    assert.equal(n - rewardExample(gross, 100, n).gross, target)
+    assert(n - 1n - rewardExample(gross, 100, n - 1n).gross < target)
+    for (const share of [0, 1, 17, 50, 99, 100]) {
+      const x = rewardExample(gross, share, 1234567n)
+      assert.equal(x.creator + x.protocol + x.partner, x.gross)
+    }
   }
 })

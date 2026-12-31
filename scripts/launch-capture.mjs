@@ -2,7 +2,7 @@ import pins from '../src/launch/mainnet.json' with { type: 'json' }
 import fs from 'node:fs'
 import { Connection, PublicKey } from '@solana/web3.js'
 import { deriveDbcPoolAuthority, METAPLEX_PROGRAM_ID } from '@meteora-ag/dynamic-bonding-curve-sdk'
-import { DBC, DAMM, WSOL, DAMM_CONFIG, pk, DEVNET } from '../src/launch/venue.ts'
+import { DBC, DAMM, WSOL, DAMM_CONFIG, CUSTOM_CONFIG, pk, DEVNET } from '../src/launch/venue.ts'
 import { devnetConnection } from '../src/deployment.ts'
 import { networks } from '../src/launch/networks.ts'
 import { recordProgram } from '../src/launch/record.ts'
@@ -18,7 +18,12 @@ const programs = {
   metaplex: METAPLEX_PROGRAM_ID,
   ...(main ? { record: recordProgram, squads: pins.squads } : {}),
 }
-const keys = { authority: await deriveDbcPoolAuthority(), config: DAMM_CONFIG, wsol: WSOL }
+const keys = {
+  authority: await deriveDbcPoolAuthority(),
+  config: DAMM_CONFIG,
+  wsol: WSOL,
+  ...(main ? { custom: CUSTOM_CONFIG } : {}),
+}
 const loader = 'BPFLoaderUpgradeab1e11111111111111111111111'
 const { context, value } = await rpc.getMultipleAccountsInfoAndContext(
   [...Object.values(programs), ...Object.values(keys)].map(pk),

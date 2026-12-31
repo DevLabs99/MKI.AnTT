@@ -6,6 +6,9 @@ export type LaunchSpec = {
   reserve: string
   creatorPct: number
   partner: string
+  // Total trader fees, in whole basis points. V1 uses fixed presets.
+  curveFeeBps?: number
+  poolFeeBps?: number
 }
 export const defaults: LaunchSpec = {
   name: 'Penguin Pilot',
@@ -15,6 +18,34 @@ export const defaults: LaunchSpec = {
   reserve: '0.01',
   creatorPct: 20,
   partner: '',
+}
+export const defaultFeeBps = 100
+export const maxFeeBps = 375
+export const protocolPct = 20
+export const rewardChoices = Array.from({ length: 15 }, (_, i) => (i + 1) * 25)
+export function feeRates(s: Pick<LaunchSpec, 'reserve' | 'curveFeeBps' | 'poolFeeBps'>) {
+  const { curveFeeBps = defaultFeeBps, poolFeeBps = defaultFeeBps } = s
+  if (
+    ![curveFeeBps, poolFeeBps].every((n) => Number.isInteger(n) && n <= maxFeeBps) ||
+    curveFeeBps < 25 ||
+    poolFeeBps < 10
+  )
+    throw Error('Invalid creator reward. Maximum 3% per stage.')
+  if (!wholeTarget(s.reserve) && (curveFeeBps !== defaultFeeBps || poolFeeBps !== defaultFeeBps))
+    throw Error('Independent creator rewards require the new mainnet guard.')
+  return { curveFeeBps, poolFeeBps }
+}
+export const percent = (bps: number) =>
+  (bps / 100).toLocaleString('en-US', { maximumFractionDigits: 5 }) + '%'
+export const rewardBps = (bps: number, share = 100) => (bps * (100 - protocolPct) * share) / 10000
+// Integer DBC quote fees round up, protocol and creator shares round down.
+// Post-bond LP accounting can introduce another rounding step.
+export function rewardExample(bps: number, share = 100, volume = 1_000_000_000n) {
+  if (!Number.isSafeInteger(bps) || bps < 10 || bps > maxFeeBps || volume < 0n)
+    throw Error('Invalid fee estimate.')
+  const gross = (volume * BigInt(bps) + 9999n) / 10000n
+  const protocol = (gross * BigInt(protocolPct)) / 100n
+  return { gross, protocol, ...shares(gross - protocol, share) }
 }
 export const supplies = [1000000, 1000000000]
 export const reserves = ['0.01', '0.1', '1', '10']
@@ -49,6 +80,7 @@ export function reserveLamports(text: string) {
 export const modes = ['As promised', 'Shift 1 lamport', 'Graduate early', 'Unlock 1% of LP'] as const
 export type Scenario = (typeof modes)[number]
 export function validate(spec: LaunchSpec) {
+  feeRates(spec)
   const { name, symbol, uri, supply, reserve, creatorPct, partner } = spec
   if (
     !name ||
@@ -94,11 +126,17 @@ export function sol(n: bigint) {
 }
 export function rules(s: LaunchSpec) {
   validate(s)
-  return { threshold: reserveLamports(s.reserve), ...shares(10000n, s.creatorPct), lock: 100 }
+  const { curveFeeBps, poolFeeBps } = feeRates(s)
+  const { creator, partner } = wholeTarget(s.reserve)
+    ? rewardExample(curveFeeBps, s.creatorPct)
+    : shares(10000n, s.creatorPct)
+  return { threshold: reserveLamports(s.reserve), creator, partner, lock: 100, curveFeeBps, poolFeeBps }
 }
 export function compare(s: LaunchSpec, received: ReturnType<typeof rules>) {
   const x = rules(s)
   const failures: string[] = []
+  if (received.curveFeeBps !== x.curveFeeBps || received.poolFeeBps !== x.poolFeeBps)
+    failures.push('A pre-bond or post-bond fee changed.')
   if (received.threshold < x.threshold)
     failures.push('Graduation is one or more lamports below the required reserve.')
   if (received.creator + received.partner !== x.creator + x.partner) failures.push('The fee total changed.')

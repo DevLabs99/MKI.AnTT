@@ -15,6 +15,10 @@ import {
 } from 'lucide-react'
 import {
   defaults,
+  defaultFeeBps,
+  rewardBps,
+  rewardChoices,
+  percent,
   rules,
   supplies,
   reserves,
@@ -83,6 +87,36 @@ function stored(key: string) {
     return ''
   }
 }
+const mainnetDraft = {
+  reserve: String(minTarget),
+  creatorPct: 100,
+  curveFeeBps: defaultFeeBps,
+  poolFeeBps: defaultFeeBps,
+  partner: '',
+}
+const legacyDraft = {
+  reserve: defaults.reserve,
+  creatorPct: defaults.creatorPct,
+  curveFeeBps: undefined,
+  poolFeeBps: undefined,
+  partner: '',
+}
+function RewardRates({
+  rates,
+}: {
+  rates: { curveFeeBps?: number; poolFeeBps?: number; creatorPct: number }
+}) {
+  const { curveFeeBps: pre = defaultFeeBps, poolFeeBps: post = defaultFeeBps, creatorPct } = rates
+  return (
+    <>
+      <Row label="Pre-bond creator">{percent(rewardBps(pre, creatorPct))} of volume</Row>
+      <Row label="Post-bond creator">Up to {percent(rewardBps(post))} of volume</Row>
+      <Row label="Trader fees · pre / post">
+        {percent(pre)} / {percent(post)}
+      </Row>
+    </>
+  )
+}
 function Rehearsal({
   s,
   mode,
@@ -99,6 +133,22 @@ function Rehearsal({
     ['Graduation reserve', 'SOL · minimum', sol(p.threshold), sol(a.threshold)],
     ['Creator share', s.creatorPct + '% · lamports', fmt(p.creator), fmt(a.creator)],
     ['Partner share', 100 - s.creatorPct + '% · lamports', fmt(p.partner), fmt(a.partner)],
+    ...(wholeTarget(s.reserve)
+      ? [
+          [
+            'Pre-bond reward',
+            'Creator rate',
+            percent(rewardBps(p.curveFeeBps, s.creatorPct)),
+            percent(rewardBps(a.curveFeeBps, s.creatorPct)),
+          ],
+          [
+            'Post-bond reward',
+            'Maximum',
+            percent(rewardBps(p.poolFeeBps)),
+            percent(rewardBps(a.poolFeeBps)),
+          ],
+        ]
+      : []),
     ['Permanent lock', 'Migrated liquidity', p.lock + '%', a.lock + '%'],
   ]
   return (
@@ -141,8 +191,10 @@ function Rehearsal({
         {passed ? 'The reserve, both payouts and the liquidity lock match.' : failures.join(' ')}
       </div>
       <p className="ml-caption">
-        One swap with 10,000 lamports after protocol deductions. The creator share rounds down and the
-        partner gets the remainder.
+        {wholeTarget(s.reserve)
+          ? 'Split shown for a 1 SOL pre-bond buy after Meteora’s 20% cut of the fee.'
+          : 'One swap with 10,000 lamports after protocol deductions.'}{' '}
+        The creator share rounds down and the partner gets the remainder.
       </p>
       {!passed && (
         <button className="ml-outline" disabled={locked} onClick={() => set(modes[0])}>
@@ -208,14 +260,24 @@ export default function Launch({ route }: { route: string }) {
   )
 }
 function LaunchScreen({ route }: { route: string }) {
-  const { chain, main, prepare, prepareTrade, readiness, receipt, signSend, waitFinal, follow } =
-    useLaunch()
+  const {
+    chain,
+    main,
+    prepare,
+    prepareTrade,
+    prepareClaim,
+    readiness,
+    receipt,
+    signSend,
+    waitFinal,
+    follow,
+  } = useLaunch()
   const { route: base, label, name: network } = chain
   const lastKey = main ? 'mki.launch.mainnet.last' : 'mki.launch.last'
   const sig = route.startsWith(base + '/') ? route.slice(base.length + 1) : ''
   const [generation, setGeneration] = useState(0)
   const [range, setRange] = useState(main)
-  const [spec, change] = useState({ ...defaults, reserve: main ? String(minTarget) : defaults.reserve }),
+  const [spec, change] = useState<LaunchSpec>({ ...defaults, ...(main ? mainnetDraft : {}) }),
     [mode, setMode] = useState<Scenario>(modes[0]),
     [provider, setProvider] = useState<Wallet>(),
     [owner, setOwner] = useState('')
@@ -255,6 +317,8 @@ function LaunchScreen({ route }: { route: string }) {
       validate(spec)
       if (withProfile) pack(profile)
       creatorInput(first, rules(spec).threshold)
+      if (range && spec.creatorPct < 100 && (!spec.partner || spec.partner === owner))
+        return 'Enter a separate partner wallet or keep 100% of pre-bond rewards.'
       if (spec.partner) walletAddress(spec.partner)
       return ''
     } catch (e) {
@@ -306,7 +370,7 @@ function LaunchScreen({ route }: { route: string }) {
       setGeneration(ready.generation)
       if (ready.generation === 2 && !range) {
         setRange(true)
-        update({ reserve: String(minTarget) })
+        update(mainnetDraft)
       }
       setStatus('Verified')
     } catch (e) {
@@ -375,7 +439,7 @@ function LaunchScreen({ route }: { route: string }) {
       setProvider(p)
       setOwner(address)
     })
-  const start = (action: 'Launch' | 'Buy' | 'Graduate' | Order) =>
+  const start = (action: 'Launch' | 'Buy' | 'Graduate' | 'Claim pre-bond' | 'Claim post-bond' | Order) =>
     run('Simulating on ' + network, async () => {
       if (!owner || String(provider?.publicKey) !== owner) throw Error('Connect the selected wallet first.')
       setAgree(false)
@@ -384,7 +448,9 @@ function LaunchScreen({ route }: { route: string }) {
           ? await prepareTrade(sig, owner, action)
           : action === 'Launch'
             ? await prepare(spec, owner, mode)
-            : await follow(sig, owner, action)
+            : action === 'Claim pre-bond' || action === 'Claim post-bond'
+              ? await prepareClaim(sig, owner, action)
+              : await follow(sig, owner, action)
       if (location.hash === route) setPlan(next)
     })
   const send = () =>
@@ -574,6 +640,7 @@ function LaunchScreen({ route }: { route: string }) {
                     </div>
                     <Row label="Issued supply">{fmt(t.units)}</Row>
                     <Row label="Mint / freeze authorities">Revoked</Row>
+                    {t.version === 2 && <RewardRates rates={t} />}
                     <Row label="Creator / partner split">
                       {t.creatorPct}% / {100 - t.creatorPct}%
                     </Row>
@@ -593,12 +660,46 @@ function LaunchScreen({ route }: { route: string }) {
                         <progress max={Number(t.threshold)} value={Number(c.quote)} />
                       </>
                     )}
-                    <Row label="Unclaimed creator fees">{fmt(c.creatorFees)} lamports</Row>
-                    <Row label="Unclaimed partner fees">{fmt(c.partnerFees)} lamports</Row>
+                    <Row label={t.version === 2 ? 'Pre-bond creator balance' : 'Unclaimed creator fees'}>
+                      {fmt(c.creatorFees)} lamports
+                    </Row>
+                    <Row label={t.version === 2 ? 'Pre-bond partner balance' : 'Unclaimed partner fees'}>
+                      {fmt(c.partnerFees)} lamports
+                    </Row>
                     <p>
                       Unclaimed counters can fall after a claim. The split applies separately to each swap
                       on the bonding curve.
                     </p>
+                    {t.version === 2 && (
+                      <>
+                        <p className="ml-caption">
+                          Post-bond fees accrue to the locked position in this DAMM v2 pool. Shares can fall
+                          as other liquidity enters.
+                        </p>
+                        {owner === t.creator && !plan && (
+                          <>
+                            {c.creatorFees > 0n && (
+                              <button
+                                className="ml-outline"
+                                disabled={blocked || status !== 'Verified'}
+                                onClick={() => start('Claim pre-bond')}
+                              >
+                                Review pre-bond claim · {display(c.creatorFees, 9)} SOL
+                              </button>
+                            )}
+                            {c.migrated && (
+                              <button
+                                className="ml-outline"
+                                disabled={blocked || status !== 'Verified'}
+                                onClick={() => start('Claim post-bond')}
+                              >
+                                Review post-bond claim
+                              </button>
+                            )}
+                          </>
+                        )}
+                      </>
+                    )}
                     {!c.migrated && !plan && (
                       <>
                         <p>
@@ -803,7 +904,7 @@ function LaunchScreen({ route }: { route: string }) {
                             type="button"
                             onClick={() => {
                               setRange(!range)
-                              update({ reserve: range ? defaults.reserve : String(minTarget) })
+                              update(range ? legacyDraft : mainnetDraft)
                             }}
                           >
                             {range ? 'Use current targets' : 'Preview 100–500 SOL'}
@@ -812,29 +913,111 @@ function LaunchScreen({ route }: { route: string }) {
                       )}
                     </div>
                   )}
-                  <div className="ml-percent">
-                    <label htmlFor="ml-split">Creator {spec.creatorPct}%</label>
-                    <span>Partner {100 - spec.creatorPct}%</span>
-                  </div>
-                  <input
-                    aria-label="Creator percentage"
-                    id="ml-split"
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={spec.creatorPct}
-                    onChange={(e) => update({ creatorPct: Number(e.target.value) })}
-                  />
-                  <label>
-                    Partner wallet · optional
-                    <input
-                      autoComplete="off"
-                      spellCheck="false"
-                      placeholder="Use creator wallet for both shares"
-                      value={spec.partner}
-                      onChange={(e) => update({ partner: e.target.value.trim() })}
-                    />
-                  </label>
+                  {range ? (
+                    <section aria-label="Creator rewards" className="ml-rewards">
+                      <div className="ml-title">
+                        <h2>Creator rewards</h2>
+                        <span className="ml-tag">Up to 3%</span>
+                      </div>
+                      <p>Choose each rate after Meteora’s 20% share of the trading fee.</p>
+                      <div className="ml-pair">
+                        <label>
+                          Pre-bond
+                          <select
+                            aria-label="Pre-bond reward"
+                            value={spec.curveFeeBps}
+                            onChange={(e) => update({ curveFeeBps: Number(e.target.value) })}
+                          >
+                            {rewardChoices.map((bps) => (
+                              <option value={bps} key={bps}>
+                                {percent(rewardBps(bps))}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label>
+                          Post-bond
+                          <select
+                            aria-label="Post-bond reward"
+                            value={spec.poolFeeBps}
+                            onChange={(e) => update({ poolFeeBps: Number(e.target.value) })}
+                          >
+                            {rewardChoices.map((bps) => (
+                              <option value={bps} key={bps}>
+                                {percent(rewardBps(bps))}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
+                      <div aria-live="polite">
+                        <RewardRates rates={spec} />
+                      </div>
+                      <p>
+                        Pre-bond rewards can be shared with a partner. Post-bond rewards depend on your
+                        locked share of this DAMM v2 pool. Rounding applies.
+                      </p>
+                      <details>
+                        <summary>Pre-bond split · {spec.creatorPct}% to creator</summary>
+                        <div className="ml-percent">
+                          <label htmlFor="ml-split">Creator {spec.creatorPct}%</label>
+                          <span>Partner {100 - spec.creatorPct}%</span>
+                        </div>
+                        <input
+                          aria-label="Creator percentage"
+                          id="ml-split"
+                          type="range"
+                          min={0}
+                          max={100}
+                          value={spec.creatorPct}
+                          onChange={(e) =>
+                            update({
+                              creatorPct: Number(e.target.value),
+                              ...(Number(e.target.value) === 100 ? { partner: '' } : {}),
+                            })
+                          }
+                        />
+                        {spec.creatorPct < 100 && (
+                          <label>
+                            Partner wallet
+                            <input
+                              autoComplete="off"
+                              spellCheck="false"
+                              placeholder="Enter a separate partner address"
+                              value={spec.partner}
+                              onChange={(e) => update({ partner: e.target.value.trim() })}
+                            />
+                          </label>
+                        )}
+                      </details>
+                    </section>
+                  ) : (
+                    <>
+                      <div className="ml-percent">
+                        <label htmlFor="ml-split">Creator {spec.creatorPct}%</label>
+                        <span>Partner {100 - spec.creatorPct}%</span>
+                      </div>
+                      <input
+                        aria-label="Creator percentage"
+                        id="ml-split"
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={spec.creatorPct}
+                        onChange={(e) => update({ creatorPct: Number(e.target.value) })}
+                      />
+                      <label>
+                        Partner wallet · optional
+                        <input
+                          autoComplete="off"
+                          spellCheck="false"
+                          placeholder="Use creator wallet for both shares"
+                          value={spec.partner}
+                          onChange={(e) => update({ partner: e.target.value.trim() })}
+                        />
+                      </label>
+                    </>
+                  )}
                   <Artwork
                     value={details}
                     change={changeProfile}
@@ -870,7 +1053,10 @@ function LaunchScreen({ route }: { route: string }) {
                       change after launch.
                     </p>
                     <Row label="SPL decimals">6</Row>
-                    <Row label="Curve fee / pool fee">1% / 1%</Row>
+                    <Row label="Curve fee / pool fee">
+                      {percent(spec.curveFeeBps ?? defaultFeeBps)} /{' '}
+                      {percent(spec.poolFeeBps ?? defaultFeeBps)}
+                    </Row>
                     <Row label="Supply at migration">≈ 25%</Row>
                     <Row label="Lock beneficiary">Creator</Row>
                     <Row label="Mint / freeze authority">None</Row>
@@ -971,16 +1157,27 @@ function LaunchScreen({ route }: { route: string }) {
                         'Swap on ' +
                         plan.trade.venue +
                         ' with a 0.5% slippage limit.'
-                      : 'Moves the completed curve into a DAMM v2 pool. The creator position will be permanently locked.'}
+                      : plan.claim
+                        ? 'Sends accrued SOL to the original creator wallet. The locked position stays in place.'
+                        : 'Moves the completed curve into a DAMM v2 pool. The creator position will be permanently locked.'}
                 </p>
                 <Row label="Token">
                   {plan.terms.name} · {plan.terms.symbol}
                 </Row>
+                {plan.terms.version === 2 && <RewardRates rates={plan.terms} />}
+                {plan.claim && (
+                  <>
+                    <Row label="Creator payout">{display(plan.claim.amount, 9)} SOL</Row>
+                    <Row label="Recipient">{plan.actor}</Row>
+                    {plan.claim.position && <Row label="Locked position">{plan.claim.position}</Row>}
+                    {!!plan.deposit && <Row label="New token account deposit">{amounts(plan.deposit)}</Row>}
+                  </>
+                )}
                 {plan.action === 'Launch' && (
                   <>
                     <Row label="Fixed units">{fmt(plan.terms.units)}</Row>
                     <Row label="Target">{sol(plan.terms.threshold)} SOL</Row>
-                    <Row label="Fee shares">
+                    <Row label="Pre-bond shares">
                       {plan.terms.creatorPct}% / {100 - plan.terms.creatorPct}%
                     </Row>
                     <Row label="Permanent lock">100%</Row>

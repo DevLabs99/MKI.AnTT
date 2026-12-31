@@ -1,7 +1,7 @@
 import { Buffer } from 'buffer'
 import { PublicKey } from '@solana/web3.js'
 import { METAPLEX_PROGRAM_ID } from '@meteora-ag/dynamic-bonding-curve-sdk'
-import { DBC, DAMM, DAMM_CONFIG, pk } from './venue.ts'
+import { DBC, DAMM, DAMM_CONFIG, CUSTOM_CONFIG, pk } from './venue.ts'
 import { recordProgram } from './record.ts'
 import { sha } from './policy.ts'
 import build from './build.json' with { type: 'json' }
@@ -94,7 +94,7 @@ export async function mainnetState(multiple: Multiple, minContextSlot = 0) {
   const pdas = venues.map(dataAddress)
   const versions = pins.venueSlots
   const {
-    accounts: [program, data, buffer, multi, wallet, dbc, damm, fee, record, meta],
+    accounts: [program, data, buffer, multi, wallet, dbc, damm, fee, record, meta, custom],
     slot,
   } = await multiple(
     [
@@ -108,6 +108,7 @@ export async function mainnetState(multiple: Multiple, minContextSlot = 0) {
       DAMM_CONFIG,
       recordProgram,
       METAPLEX_PROGRAM_ID,
+      CUSTOM_CONFIG,
     ],
     Math.max(minContextSlot, ...Object.values(versions)),
   )
@@ -122,6 +123,13 @@ export async function mainnetState(multiple: Multiple, minContextSlot = 0) {
     throw Error('The MKI 2-of-3 configuration has changed. Review Squads custody before signing.')
   if (!fee || fee.executable || String(fee.owner) !== DAMM || (await sha(fee.data)) !== pins.feeConfigHash)
     throw Error('DAMM v2 migration settings changed.')
+  if (
+    !custom ||
+    custom.executable ||
+    String(custom.owner) !== DAMM ||
+    (await sha(custom.data)) !== pins.customConfigHash
+  )
+    throw Error('The DAMM v2 creator reward configuration changed.')
   const { accounts: headers } = await multiple(pdas, slot, true)
   for (const [i, version] of [versions.dbc, versions.damm, versions.meta, versions.record].entries()) {
     const header = headers[i]

@@ -1125,3 +1125,19 @@
     font-size: 12px;
   }
 }
+.ml .ml-rewards {
+  margin: 22px 0;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.ml .ml-rewards .ml-pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-block: 14px 2px;
+}
+.ml .ml-rewards .ml-row b {
+  color: var(--paper);
+}
+.ml .ml-rewards details {
+  border-top: 0;
+  margin-top: 0;
+}

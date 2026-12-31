@@ -10,7 +10,16 @@ import {
   TransactionMessage,
 } from '@solana/web3.js'
 import * as dbc from '@meteora-ag/dynamic-bonding-curve-sdk'
-import { rangeBase, reserveLamports, validate, sha, serialise, type LaunchSpec } from './policy.ts'
+import {
+  feeRates,
+  wholeTarget,
+  rangeBase,
+  reserveLamports,
+  validate,
+  sha,
+  serialise,
+  type LaunchSpec,
+} from './policy.ts'
 
 import { networks, type Network } from './networks.ts'
 export const PROGRAM = networks.devnet.program
@@ -20,6 +29,7 @@ export const TOKEN = address('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA')
 export const DBC = dbc.DYNAMIC_BONDING_CURVE_PROGRAM_ID
 export const DAMM = dbc.DAMM_V2_PROGRAM_ID
 export const DAMM_CONFIG = dbc.DAMM_V2_MIGRATION_FEE_ADDRESS[2]
+export const CUSTOM_CONFIG = dbc.DAMM_V2_MIGRATION_FEE_ADDRESS[dbc.MigrationFeeOption.Customizable]
 export const pk = (s: string) => new PublicKey(s)
 export function walletAddress(s: string) {
   const a = address(s)
@@ -29,6 +39,8 @@ export function walletAddress(s: string) {
 }
 export function shape(spec: LaunchSpec) {
   validate(spec)
+  const { curveFeeBps, poolFeeBps } = feeRates(spec)
+  const custom = wholeTarget(spec.reserve)
   return dbc.buildCurve({
     token: {
       tokenType: dbc.TokenType.SPLToken,
@@ -41,7 +53,12 @@ export function shape(spec: LaunchSpec) {
     fee: {
       baseFeeParams: {
         baseFeeMode: dbc.BaseFeeMode.FeeSchedulerLinear,
-        feeSchedulerParam: { startingFeeBps: 100, endingFeeBps: 100, numberOfPeriod: 0, totalDuration: 0 },
+        feeSchedulerParam: {
+          startingFeeBps: curveFeeBps,
+          endingFeeBps: curveFeeBps,
+          numberOfPeriod: 0,
+          totalDuration: 0,
+        },
       },
       dynamicFeeEnabled: false,
       collectFeeMode: dbc.CollectFeeMode.QuoteToken,
@@ -51,7 +68,16 @@ export function shape(spec: LaunchSpec) {
     },
     migration: {
       migrationOption: dbc.MigrationOption.MET_DAMM_V2,
-      migrationFeeOption: dbc.MigrationFeeOption.FixedBps100,
+      migrationFeeOption: custom ? dbc.MigrationFeeOption.Customizable : dbc.MigrationFeeOption.FixedBps100,
+      ...(custom
+        ? {
+            migratedPoolFee: {
+              collectFeeMode: dbc.MigratedCollectFeeMode.QuoteToken,
+              dynamicFee: dbc.DammV2DynamicFeeMode.Disabled,
+              poolFeeBps,
+            },
+          }
+        : {}),
       migrationFee: { feePercentage: 0, creatorFeePercentage: 0 },
     },
     liquidityDistribution: {
@@ -158,6 +184,16 @@ export async function instructions(
     mintMetadata,
     params: { name: spec.name, symbol: spec.symbol, uri: spec.uri },
   })
+  const custom = index >= rangeBase
+  const { curveFeeBps, poolFeeBps } = feeRates(spec)
+  const args = Buffer.alloc(custom ? 7 : 3)
+  args[0] = custom ? index >> 8 : 1
+  args[1] = index & 255
+  args[2] = spec.creatorPct
+  if (custom) {
+    args.writeUInt16LE(curveFeeBps, 3)
+    args.writeUInt16LE(poolFeeBps, 5)
+  }
   const guard = new TransactionInstruction({
     programId: pk(chain.program),
     keys: [creator, configKey, pool, mint, partner, SYSVAR_INSTRUCTIONS_PUBKEY.toString()].map((v, i) => ({
@@ -165,11 +201,13 @@ export async function instructions(
       isSigner: i === 0 || i === 1 || i === 3,
       isWritable: false,
     })),
-    data: Buffer.from([index >= rangeBase ? index >> 8 : 1, index & 255, spec.creatorPct]),
+    data: args,
   })
   const ixs = [
     ComputeBudgetProgram.setComputeUnitLimit({ units: 400000 }),
-    ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 0 }),
+    // The default price is zero. Omit its redundant instruction on v2 so
+    // both rate commitments fit even with a full-length name and URI.
+    ...(custom ? [] : [ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 0 })]),
     toWeb3(create),
     toWeb3(init),
     guard,
@@ -193,9 +231,10 @@ export async function instructions(
     creatorPct: spec.creatorPct,
     threshold: reserveLamports(spec.reserve),
     permanentlyLockedPct: 100,
-    curveFeeBps: 100,
+    curveFeeBps,
+    ...(custom ? { poolFeeBps } : {}),
     graduationProgram: DAMM,
-    graduationConfig: DAMM_CONFIG,
+    graduationConfig: custom ? CUSTOM_CONFIG : DAMM_CONFIG,
     start: curve.sqrtStartPrice,
     end: curve.curve[0].sqrtPrice,
     liquidity: curve.curve[0].liquidity,
@@ -240,17 +279,27 @@ export function decodeLaunch(
     a.quoteMint !== WSOL
   )
     throw Error('Launch accounts do not match the signed specification.')
+  const custom = terms.version === 2
+  const raw = Buffer.from(cfg.data)
   if (
+    terms.graduationConfig !== (custom ? CUSTOM_CONFIG : DAMM_CONFIG) ||
     a.creatorTradingFeePercentage !== terms.creatorPct ||
     a.migrationQuoteThreshold !== terms.threshold ||
     a.tokenDecimal !== 6 ||
     a.tokenType !== 0 ||
     a.tokenUpdateAuthority !== 1 ||
-    a.poolFees.baseFee.cliffFeeNumerator !== 10000000n ||
+    a.poolFees.baseFee.cliffFeeNumerator !== BigInt(terms.curveFeeBps) * 100000n ||
+    raw.subarray(112, 233).some(Boolean) ||
     a.poolFees.dynamicFee.initialized !== 0 ||
     a.collectFeeMode !== 0 ||
     a.migrationOption !== 1 ||
-    a.migrationFeeOption !== 2 ||
+    a.migrationFeeOption !==
+      (custom ? dbc.MigrationFeeOption.Customizable : dbc.MigrationFeeOption.FixedBps100) ||
+    a.migratedPoolFeeBps !== (custom ? terms.poolFeeBps : 0) ||
+    a.migratedCollectFeeMode !== 0 ||
+    a.migratedDynamicFee !== 0 ||
+    a.migratedPoolBaseFeeMode !== 0 ||
+    raw.subarray(364, 392).some(Boolean) ||
     a.creatorPermanentLockedLiquidityPercentage !== 100 ||
     a.creatorLiquidityPercentage ||
     a.partnerLiquidityPercentage ||

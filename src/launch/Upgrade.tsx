@@ -169,7 +169,7 @@ export default function Upgrade() {
               <h1>
                 <em>100–500</em> SOL
               </h1>
-              <p>Whole SOL targets for new mainnet launches.</p>
+              <p>Whole SOL targets and separate pre-bond and post-bond creator rewards for new launches.</p>
             </div>
           </section>
           <div className="ml-strip">
@@ -283,6 +283,10 @@ export default function Upgrade() {
                 <h2>Upgrade limits</h2>
                 <ShieldCheck size={22} />
               </div>
+              <p>
+                The guard permits up to 3% in creator rewards after Meteora’s share at each stage. The
+                maximum trader fee is 3.75% per swap. Existing launches keep their terms.
+              </p>
               <Cost title="Maximum upfront" n={upfrontCap} />
               <Cost title="Maximum net after execution" n={netCap} />
               <p>

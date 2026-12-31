@@ -110,13 +110,10 @@ fn process(id: &Address, a: &mut [AccountView], args: &[u8]) -> ProgramResult {
     // SAFETY: runtime returns the current invocation depth without taking pointers.
     if unsafe { pinocchio::syscalls::sol_get_stack_height() } != 1
         || a.len() != 6
-        || args.len() != 3
+        || args.len() != if cfg!(feature = "graduation") { 7 } else { 3 }
+        || (!cfg!(feature = "graduation") && args[0] != 1)
         || args[2] > 100
     {
-        return Err(BAD);
-    }
-    #[cfg(not(feature = "graduation"))]
-    if args[0] != 1 {
         return Err(BAD);
     }
     #[cfg(not(feature = "graduation"))]
@@ -197,11 +194,33 @@ fn process(id: &Address, a: &mut [AccountView], args: &[u8]) -> ProgramResult {
     {
         return Err(ACC);
     }
-    // v1 DBC account. Fixed 100bps, no dynamic, vesting or transfer fees.
+    // V1 retains its 100 bps preset. Whole-SOL launches commit to two independent
+    // fee rates and the customizable DAMM configuration. No fee scheduler,
+    // dynamic or compounding fees. All migrated liquidity remains locked.
+    #[cfg(not(feature = "graduation"))]
+    let mode = 2u8;
+    #[cfg(not(feature = "graduation"))]
     if word(&c, 104) != 10_000_000 || c[112..233].iter().any(|&v| v != 0) || c[245] != args[2] {
         return Err(SPLIT);
     }
-    if c[233..245] != [1, 1, 6, 1, 0, 0, 0, 0, 100, 0, 2, 1] || c[246] != 1 || c[247..256] != [0; 9]
+    #[cfg(feature = "graduation")]
+    let (curve_fee, pool_fee, mode) = {
+        let curve = u16::from_le_bytes([args[3], args[4]]);
+        let pool = u16::from_le_bytes([args[5], args[6]]);
+        if !(25..=375).contains(&curve) || !(10..=375).contains(&pool) {
+            return Err(SPLIT);
+        }
+        (curve, pool, 6u8)
+    };
+    #[cfg(feature = "graduation")]
+    if word(&c, 104) != curve_fee as u64 * 100_000
+        || c[112..233].iter().any(|&v| v != 0)
+        || c[245] != args[2]
+        || word(&c, 360) != (pool_fee as u64) << 16
+    {
+        return Err(SPLIT);
+    }
+    if c[233..245] != [1, 1, 6, 1, 0, 0, 0, 0, 100, 0, mode, 1] || c[246] != 1 || c[247..256] != [0; 9]
     {
         return Err(LOCK);
     }
@@ -212,7 +231,11 @@ fn process(id: &Address, a: &mut [AccountView], args: &[u8]) -> ProgramResult {
         || c[296..344] != [0; 48]
         || word(&c, 344) != supply
         || word(&c, 352) != supply
-        || c[360..392] != [0; 32]
+        || if cfg!(feature = "graduation") {
+            c[368..392] != [0; 24]
+        } else {
+            c[360..392] != [0; 32]
+        }
         || c[392..408] != start.to_le_bytes()
         || c[408..424] != end.to_le_bytes()
         || c[424..440] != liquidity.to_le_bytes()

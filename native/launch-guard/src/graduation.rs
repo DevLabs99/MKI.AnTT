@@ -1,5 +1,5 @@
-// Two supply tiers, each with 401 whole-SOL targets. Keep the instruction at
-// three bytes so that the longest supported token profile still fits in a packet.
+// Two supply tiers, each with 401 whole-SOL targets. The first two bytes
+// identify the profile independently of the split and the two fee rates.
 const ROUNDING: &[u8; 802 * 3] = include_bytes!("rounding.bin");
 
 fn index(args: &[u8]) -> Option<usize> {

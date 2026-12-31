@@ -38,4 +38,13 @@ theorem fixedSupply (sold left capacity : Nat)
 -- For a positive square-root price offset, adding reserve cannot reduce price.
 theorem priceStep (sqrtStart sqrtEnd step : Nat)
     (move : sqrtStart + step = sqrtEnd) : sqrtStart ≤ sqrtEnd := by omega
+-- Nominal rates, before integer rounding. The protocol keeps 20% of
+-- each fee. Additional partner or LP allocation can only reduce the share.
+theorem rewardRateCap (gross creator : Nat)
+    (limit : gross ≤ 375) (allocation : creator ≤ gross * 80) :
+    creator ≤ 300 * 100 := by omega
+
+theorem rewardConservation (fee protocol creator other : Nat)
+    (cut : protocol ≤ fee) (split : creator + other = fee - protocol) :
+    protocol + creator + other = fee := by omega
 end MKILaunch

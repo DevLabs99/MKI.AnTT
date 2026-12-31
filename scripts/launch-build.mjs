@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
+import { homedir } from 'node:os'
 import { resolve } from 'node:path'
 import { digest } from '../src/engine.ts'
 import { checker } from '../lab/prove.mjs'
@@ -49,7 +50,15 @@ if (process.argv.includes('--check')) {
 }
 const root = resolve(process.env.SBF_TOOLS ?? '.tools/sbf')
 const cargo = root + '/rust/bin/cargo'
-const env = { ...process.env, PATH: root + '/rust/bin:' + process.env.PATH, MKI_MODELS: models }
+// Panic locations in dependency code include the absolute Cargo registry path.
+// Normalize it to the original deployed v1 prefix for reproducible releases.
+const cargoHome = resolve(process.env.CARGO_HOME || resolve(homedir(), '.cargo'))
+const env = {
+  ...process.env,
+  PATH: root + '/rust/bin:' + process.env.PATH,
+  MKI_MODELS: models,
+  CARGO_ENCODED_RUSTFLAGS: '--remap-path-prefix=' + cargoHome + '=/home/agent/.cargo',
+}
 const crate = 'native/launch-guard'
 const compile = () => {
   execFileSync(

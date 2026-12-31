@@ -179,7 +179,7 @@ const acc = (a) => {
       }
     : null
 }
-const rent = { buffer: 42881475, data: 42902075, tx: 1302950, proposal: 1251450, existing: 28523275 }
+const rent = { buffer: 42922675, data: 42943275, tx: 1302950, proposal: 1251450, existing: 28523275 }
 const r = { upload: null, executing: false, quote: costs(rent, 120000, 20), balances: [before, 0, 0], rent }
 await checkUpgradeEffect(r, String(payer), [payer, buf, tx, proposal, multisigPda].map(acc), 488020000)
 const vals = [buf, tx, proposal, multisigPda].map(acc)

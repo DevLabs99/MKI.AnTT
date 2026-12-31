@@ -6,6 +6,8 @@ import * as k from '@solana/kit'
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
 import { defaults, supplies, reserves, sha, shares } from '../src/launch/policy.ts'
+import { claimInstructions, checkClaimResult, checkClaimDebit } from '../src/launch/rewards.ts'
+import { derivePositionNftAccount } from '@meteora-ag/cp-amm-sdk'
 import { poolLock } from '../src/launch/client.ts'
 import {
   instructions,
@@ -14,6 +16,7 @@ import {
   DBC,
   DAMM,
   DAMM_CONFIG,
+  CUSTOM_CONFIG,
   WSOL,
   toWeb3,
   decodeLaunch,
@@ -21,7 +24,7 @@ import {
   pk,
 } from '../src/launch/venue.ts'
 import { networks } from '../src/launch/networks.ts'
-import { swapInstructions, tokens, tokenAccount } from '../src/launch/trades.ts'
+import { maxBuy, swapInstructions, tokens, tokenAccount } from '../src/launch/trades.ts'
 import { recordProgram, unpack, header } from '../src/launch/record.ts'
 import { uploadPlan } from '../src/launch/upload.ts'
 import { blank } from '../src/launch/profile.ts'
@@ -82,6 +85,7 @@ for (const [n, address] of [
   ['authority', await d.deriveDbcPoolAuthority()],
   ['wsol', WSOL],
   ['config', DAMM_CONFIG],
+  ...(main ? [['custom', CUSTOM_CONFIG]] : []),
 ]) {
   const ai = JSON.parse(read(n + '.json')),
     data = Buffer.from(ai.data, 'base64')
@@ -137,7 +141,12 @@ async function launch(spec, change, failureProgram) {
   console.log('Launch', spec.supply, spec.reserve, spec.creatorPct, result, 'CU')
   return terms
 }
-const demo = { ...defaults, partner, reserve: graduation ? '500' : defaults.reserve }
+const demo = {
+  ...defaults,
+  partner,
+  reserve: graduation ? '500' : defaults.reserve,
+  ...(graduation ? { curveFeeBps: 375, poolFeeBps: 375, creatorPct: 100 } : {}),
+}
 if (main) {
   const profile = {
     ...blank,
@@ -172,24 +181,33 @@ const terms = await launch(demo)
 demo.uri = '' // Leave packet room for intentional account and instruction mutations.
 for (const supply of supplies)
   for (const reserve of targets)
-    if (supply !== demo.supply || reserve !== demo.reserve)
-      await launch({ ...demo, supply, reserve, creatorPct: supply === supplies[0] ? 100 : 0, partner: '' })
+    if (supply !== demo.supply || reserve !== demo.reserve) {
+      const i = Number(reserve) - 100
+      await launch({
+        ...demo,
+        supply,
+        reserve,
+        creatorPct: supply === supplies[0] ? 100 : 0,
+        partner: '',
+        ...(graduation ? { curveFeeBps: 25 + (i % 351), poolFeeBps: 375 - (i % 366) } : {}),
+      })
+    }
 await launch(demo, (ixs) => {
-  ixs[4].data[2]++
+  ixs.at(-1).data[2] ^= 1
 })
 await launch(demo, (ixs) => {
-  ixs[4].data[1]++
+  ixs.at(-1).data[1]++
 })
 await launch(demo, (ixs) => {
-  ixs[4].keys[4].pubkey = key().publicKey
+  ixs.at(-1).keys[4].pubkey = key().publicKey
 })
 await launch(demo, (ixs) => {
   ixs.push(SystemProgram.transfer({ fromPubkey: user.publicKey, toPubkey: key().publicKey, lamports: 1 }))
 })
 const changeConfig = (change) => (ixs) => {
-  const decoded = d.getCreateConfig2InstructionDataDecoder().decode(ixs[2].data)
+  const decoded = d.getCreateConfig2InstructionDataDecoder().decode(ixs.at(-3).data)
   change(decoded.configParameters)
-  ixs[2].data = Buffer.from(d.getCreateConfig2InstructionDataEncoder().encode(decoded))
+  ixs.at(-3).data = Buffer.from(d.getCreateConfig2InstructionDataEncoder().encode(decoded))
 }
 await launch(
   demo,
@@ -211,8 +229,30 @@ if (graduation) {
     }),
     DBC,
   )
+  await launch(
+    demo,
+    changeConfig((c) => {
+      c.migratedPoolFee.poolFeeBps = 374
+    }),
+  )
+  await launch(
+    demo,
+    changeConfig((c) => {
+      c.poolFees.baseFee.cliffFeeNumerator = 37400000n
+    }),
+  )
+  await launch(
+    demo,
+    changeConfig((c) => {
+      c.migratedPoolFee.collectFeeMode = 1
+    }),
+  )
+  for (const offset of [3, 5]) {
+    await launch(demo, (ixs) => ixs.at(-1).data.writeUInt16LE(376, offset))
+    await launch(demo, (ixs) => ixs.at(-1).data.writeUInt16LE(0, offset))
+  }
   for (const id of [0x0101, 0x1fff, 0x2000, 0x2322, 0xffff]) {
-    await launch(demo, (ixs) => ixs[4].data.writeUInt16BE(id, 0))
+    await launch(demo, (ixs) => ixs.at(-1).data.writeUInt16BE(id, 0))
   }
   await launch(
     demo,
@@ -238,7 +278,14 @@ const transport = async ({ payload: { id, method, params } }) => {
   let result
   if (method === 'getAccountInfo') result = { context: { slot: 0n }, value: raw(params[0]) }
   else if (method === 'getMultipleAccounts') result = { context: { slot: 0n }, value: params[0].map(raw) }
-  else if (method === 'getEpochInfo') result = { epoch: 0n }
+  else if (method === 'getTokenAccountsByOwner') {
+    assert.equal(params[0], who)
+    const all = await Promise.all(migratedPositions.map(derivePositionNftAccount))
+    result = {
+      context: { slot: 0n },
+      value: all.map((pubkey) => ({ pubkey, account: raw(pubkey) })).filter((e) => e.account),
+    }
+  } else if (method === 'getEpochInfo') result = { epoch: 0n }
   else if (method === 'getSlot' || method === 'getBlockTime') result = 0n
   else if (method === 'getMinimumBalanceForRentExemption')
     result = vm.minimumBalanceForRentExemption(BigInt(params[0]))
@@ -257,8 +304,10 @@ globalThis.fetch = async (url, init) => {
 const client = new d.DynamicBondingCurveClient(rpc)
 const payer = k.createNoopSigner(who),
   pool = terms.pool
+let migratedPositions = []
 const migrate = async (early = false) => {
   const r = await client.migration.migrateToDammV2({ payer, pool })
+  migratedPositions = [r.firstPositionNftKeypair.address, r.secondPositionNftKeypair.address]
   return execute(
     [ComputeBudgetProgram.setComputeUnitLimit({ units: 750000 }), ...r.instructions.map(toWeb3)],
     [r.firstPositionNftKeypair, r.secondPositionNftKeypair],
@@ -278,7 +327,7 @@ const r = await client.pool.swap2({
   pool,
   swapBaseForQuote: false,
   swapMode: d.SwapMode.PartialFill,
-  amountIn: graduation ? 510_000_000_000n : 11000000n,
+  amountIn: graduation ? maxBuy(terms.threshold, terms.curveFeeBps) : 11000000n,
   minimumAmountOut: 1n,
   referralTokenAccount: null,
 })
@@ -298,14 +347,20 @@ assert(st.creatorFees > 0n)
 assert.equal(st.creatorFees, split.creator)
 console.log('Graduation', await migrate())
 assert(readState().migrated)
-const amm = await d.deriveDammV2PoolAddress(DAMM_CONFIG, terms.mint, WSOL)
+const amm = await d.deriveDammV2PoolAddress(terms.graduationConfig, terms.mint, WSOL)
 assert.equal(String(acc(amm).owner), DAMM)
-assert(poolLock(acc(amm), terms.mint).fullyLocked)
+assert(poolLock(acc(amm), terms.mint, terms).fullyLocked)
+if (graduation) assert.throws(() => poolLock(acc(amm), terms.mint, { ...terms, poolFeeBps: 374 }), /fee/)
 console.log('Verified DAMM v2 pool', amm)
 
 if (main) {
-  const second = await launch({ ...demo, uri: '', reserve: graduation ? '237' : '0.1' })
-  const pair = await d.deriveDammV2PoolAddress(DAMM_CONFIG, second.mint, WSOL)
+  const second = await launch({
+    ...demo,
+    uri: '',
+    reserve: graduation ? '237' : '0.1',
+    ...(graduation ? { curveFeeBps: 125, poolFeeBps: 250, creatorPct: 60 } : {}),
+  })
+  const pair = await d.deriveDammV2PoolAddress(second.graduationConfig, second.mint, WSOL)
   const checkTrade = async (t, amm, side, input, creatorBuy = false) => {
     const clock = vm.getClock()
     clock.unixTimestamp += 5n
@@ -338,6 +393,70 @@ if (main) {
   }
   const balance = await checkTrade(second, pair, 'Buy', 2000000n, true)
   await checkTrade(second, pair, 'Sell', balance / 4n)
-  const left = await checkTrade(terms, amm, 'Buy', 100000n)
+  const left = await checkTrade(terms, amm, 'Buy', graduation ? 1_000_000_000n : 100000n)
+  if (graduation) {
+    const lock = poolLock(acc(amm), terms.mint, terms)
+    const ata = tokenAccount(who, terms.mint)
+    const report = () => ({ terms, current: readState(), amm })
+    for (const action of ['Claim pre-bond', 'Claim post-bond']) {
+      await assert.rejects(claimInstructions(report(), partner, action, null), /creator wallet/)
+      const { claim, ixs, signers } = await claimInstructions(report(), who, action, acc(ata))
+      assert.equal(claim.amount, action === 'Claim pre-bond' ? st.creatorFees : 29_999_999n)
+      const before = vm.getBalance(who)
+      await execute(ixs, signers)
+      const debit = Number(before - vm.getBalance(who)),
+        fee = 5000 * (1 + signers.length)
+      const deposit = checkClaimResult(
+        claim,
+        terms,
+        readState().creatorFees,
+        acc(amm),
+        claim.position ? acc(claim.position) : null,
+        acc(ata),
+      )
+      checkClaimDebit(claim, deposit, fee, debit)
+      assert.throws(() => checkClaimDebit(claim, deposit, fee, debit + 1))
+      assert.deepEqual(poolLock(acc(amm), terms.mint, terms), lock)
+      await assert.rejects(claimInstructions(report(), who, action, acc(ata)), /No claimable/)
+      console.log(action, claim.amount, 'lamports paid, permanent lock unchanged')
+    }
+  }
   await checkTrade(terms, amm, 'Sell', left / 50n)
+}
+if (graduation) {
+  // The creator can claim even without buying or previously opening a token account.
+  const t = await launch({ ...demo, reserve: '114', creatorPct: 60, poolFeeBps: 25 })
+  const buyer = key(),
+    address = String(buyer.publicKey)
+  vm.airdrop(address, 2_000_000_000n)
+  const tx = await client.pool.swap2({
+    owner: k.createNoopSigner(address),
+    pool: t.pool,
+    swapBaseForQuote: false,
+    swapMode: d.SwapMode.ExactIn,
+    amountIn: 1_000_000_000n,
+    minimumAmountOut: 1n,
+    referralTokenAccount: null,
+  })
+  const buy = message(address, tx.instructions.map(toWeb3), vm.latestBlockhash())
+  buy.sign([buyer])
+  assert(!(vm.sendTransaction(dec.decode(buy.serialize())) instanceof FailedTransactionMetadata))
+  const current = () => decodeLaunch(acc(t.config), acc(t.pool), acc(t.mint), t)
+  assert.equal(current().creatorFees, 18_000_000n)
+  assert.equal(current().partnerFees, 12_000_000n)
+  const ata = tokenAccount(who, t.mint)
+  assert.equal(acc(ata), null)
+  const report = { terms: t, current: current(), amm: null }
+  await assert.rejects(claimInstructions(report, who, 'Claim post-bond', null), /not graduated/)
+  const { claim, ixs, signers } = await claimInstructions(report, who, 'Claim pre-bond', null)
+  const before = vm.getBalance(who)
+  await execute(ixs, signers)
+  const deposit = checkClaimResult(claim, t, current().creatorFees, null, null, {
+    ...acc(ata),
+    lamports: Number(vm.getBalance(ata)),
+  })
+  assert(deposit > 0)
+  checkClaimDebit(claim, deposit, 5000, Number(before - vm.getBalance(who)))
+  assert.equal(current().partnerFees, 12_000_000n)
+  console.log('Creator without an initial buy claimed 60% of net fees and left the partner balance intact.')
 }

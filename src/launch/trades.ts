@@ -31,7 +31,11 @@ export function display(n: bigint, places: 6 | 9) {
     f = s.slice(-places).replace(/0+$/, '')
   return s.slice(0, -places) + (f ? '.' + f : '')
 }
-export const maxBuy = (remaining: bigint) => (remaining > 0n ? (remaining * 100n + 98n) / 99n : 0n)
+export const maxBuy = (remaining: bigint, feeBps = 100) => {
+  if (!Number.isInteger(feeBps) || feeBps < 25 || feeBps > 375) throw Error('Unsupported curve fee.')
+  const net = 10000n - BigInt(feeBps)
+  return remaining > 0n ? (remaining * 10000n + net - 1n) / net : 0n
+}
 export function creatorInput(text: string, threshold: bigint) {
   if (!text.trim()) return 0n
   const n = raw(text.trim(), 9)
@@ -80,11 +84,14 @@ export function checkOrder(r: Receipt, actor: string, before: bigint, order: Ord
       input > t.threshold)
   )
     throw Error('The creator buy is no longer available. Review a regular trade instead.')
-  if (order.fill && (side !== 'Buy' || c.migrated || input !== maxBuy(t.threshold - c.quote)))
+  if (
+    order.fill &&
+    (side !== 'Buy' || c.migrated || input !== maxBuy(t.threshold - c.quote, t.curveFeeBps))
+  )
     throw Error('The reserve changed. Review the new amount.')
   if (!c.migrated) {
     if (c.quote >= t.threshold) throw Error('The curve is complete. Graduate to DAMM v2 first.')
-    if (side === 'Buy' && !order.fill && input >= maxBuy(t.threshold - c.quote))
+    if (side === 'Buy' && !order.fill && input >= maxBuy(t.threshold - c.quote, t.curveFeeBps))
       throw Error('Choose a smaller amount or fill the remaining reserve.')
   }
 }

@@ -41,3 +41,11 @@ fixedSupply sold left capacity total limit = omega (total, limit)
 pub priceStep : (sqrtStart sqrtEnd step : ℕ) →
   sqrtStart + step ≡ sqrtEnd → sqrtStart ≤ sqrtEnd
 priceStep sqrtStart sqrtEnd step move = omega (move)
+
+pub rewardRateCap : (gross creator : ℕ) →
+  gross ≤ 375 → creator ≤ gross * 80 → creator ≤ 300 * 100
+rewardRateCap gross creator limit allocation = omega (limit, allocation)
+
+pub rewardConservation : (fee protocol creator other : ℕ) →
+  protocol ≤ fee → creator + other ≡ fee - protocol → protocol + creator + other ≡ fee
+rewardConservation fee protocol creator other cut split = omega (cut, split)
