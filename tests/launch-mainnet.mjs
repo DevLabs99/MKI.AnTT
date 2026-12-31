@@ -14,6 +14,7 @@ import {
   totalSteps,
   walletCost,
   deploymentReview,
+  simulateStep,
 } from '../src/launch/deploy.ts'
 import { networks, routeNetwork, assertLocation, deploymentRoute } from '../src/launch/networks.ts'
 import { defaults, reserves, supplies } from '../src/launch/policy.ts'
@@ -289,6 +290,78 @@ test('Finalized upload resumes exactly, with bounded wallet fees and room for Li
   assert.equal(total, estimate(rent))
   assert(total <= cap)
   assert.equal(totalSteps, 14)
+})
+test('Final deployment accepts only closed accounts or a drained, unchanged loader header', async () => {
+  const step = nextStep(code, buffer(code), rent)
+  assert.equal(step.index, totalSteps - 1)
+  const pay = { ...acct(Buffer.alloc(0)), owner: SystemProgram.programId }
+  const before = pay.lamports + step.debit
+  const drained = { ...buffer(Buffer.alloc(0)), lamports: 0 }
+  const empty = { ...drained, data: Buffer.alloc(0) }
+  const check = (buf, pd = programData, payerBefore = before) =>
+    checkEffect(step, payerBefore, [pay, buf, program, pd], 30)
+  // Committed bank state, empty RPC account, and the pre-cleanup simulation.
+  for (const buf of [null, empty, { ...empty, owner: SystemProgram.programId }, drained]) await check(buf)
+  for (const buf of [
+    { ...drained, lamports: 1 },
+    { ...empty, lamports: 1 },
+    { ...drained, executable: true },
+    { ...drained, owner: SystemProgram.programId },
+    { ...drained, data: drained.data.subarray(0, 36) },
+    { ...drained, data: Buffer.concat([drained.data, Buffer.alloc(1)]) },
+    { ...buffer(code), lamports: 0 },
+  ])
+    await assert.rejects(check(buf), /reclaim the buffer/)
+  for (const offset of [0, 4, 5, 36]) {
+    const data = Buffer.from(drained.data)
+    data[offset] ^= 1
+    await assert.rejects(check({ ...drained, data }), /reclaim the buffer/)
+  }
+  await assert.rejects(check(drained, programData, before + 1), /payer debit/)
+  for (const offset of [13, 45]) {
+    const data = Buffer.from(programData.data)
+    data[offset] ^= 1
+    await assert.rejects(check(drained, { ...programData, data }), /authority mismatch|reviewed build/)
+  }
+})
+test('Step 14 retries only a missing blockhash once and still validates the unsigned result', async (t) => {
+  const step = nextStep(code, buffer(code), rent)
+  const pay = { ...acct(Buffer.alloc(0)), owner: SystemProgram.programId }
+  const drained = { ...buffer(Buffer.alloc(0)), lamports: 0 }
+  const accounts = [pay, drained, program, programData].map((a) => ({
+    ...a,
+    owner: String(a.owner),
+    data: [a.data.toString('base64'), 'base64'],
+  }))
+  const review = { step, balance: pay.lamports + step.debit, slot: 29 }
+  const simulations = []
+  let errors = ['BlockhashNotFound']
+  t.mock.method(globalThis, 'fetch', async (_url, init) => {
+    const { method, params } = JSON.parse(init.body)
+    if (method === 'getLatestBlockhash')
+      return reply({ value: { blockhash: hash, lastValidBlockHeight: 150 } })
+    if (method === 'getFeeForMessage') return reply({ value: fee })
+    assert.equal(method, 'simulateTransaction')
+    simulations.push(params)
+    const err = errors.shift()
+    return reply({
+      context: { slot: 30 },
+      value: err ? { err } : { err: null, accounts, unitsConsumed: 5340 },
+    })
+  })
+  assert.equal((await simulateStep(review)).compute, 5340)
+  assert.equal(simulations.length, 2)
+  assert.equal(simulations[0][1].sigVerify, false)
+  assert.deepEqual(simulations[0], simulations[1])
+  errors = ['BlockhashNotFound', 'BlockhashNotFound']
+  await assert.rejects(simulateStep(review), /BlockhashNotFound/)
+  assert.equal(simulations.length, 4)
+  errors = ['AccountNotFound']
+  await assert.rejects(simulateStep(review), /AccountNotFound/)
+  assert.equal(simulations.length, 5)
+  accounts[1].lamports = 1
+  await assert.rejects(simulateStep(review), /reclaim the buffer/)
+  assert.equal(simulations.length, 6)
 })
 test('Wrong buffer, out-of-policy fee and unexpected simulated debits stop deployment', async () => {
   const s = nextStep(code, null, rent)

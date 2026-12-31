@@ -130,6 +130,8 @@ export function nextStep(bytes: Buffer, existing: StateAccount, rent: Rent) {
     title: 'Deploy and assign the Squads vault',
     debit: rent.program + rent.data - rent.buffer + fee,
     after: null,
+    // Save the loader state and payer authority already verified by bufferBytes.
+    bufferHeader: Buffer.from(existing.data.subarray(0, 37)),
     ixs: [
       ...budget(500000),
       create(program, pins.programSeed, lengths[0], rent.program),
@@ -171,8 +173,15 @@ export async function checkEffect(
     if (app || pd || !bufferBytes(buf).equals(step.after))
       throw Error('Simulation produced unexpected program bytes.')
   } else {
-    if (buf && (buf.lamports !== 0 || buf.data.length))
-      throw Error('Simulation did not reclaim the buffer.')
+    // Simulation can expose the drained account before the bank removes it.
+    // Only the original loader header may remain, never any program bytes.
+    if (buf) {
+      const empty =
+        buf.data.length === 0 && (buf.owner.equals(SystemProgram.programId) || buf.owner.equals(loader))
+      const headerOnly = buf.owner.equals(loader) && buf.data.equals(step.bufferHeader)
+      if (buf.lamports !== 0 || buf.executable || !(empty || headerOnly))
+        throw Error('Simulation did not reclaim the buffer.')
+    }
     await verifiedGuard(app, pd, slot)
   }
 }
@@ -289,7 +298,7 @@ export type DeploymentReview = Awaited<ReturnType<typeof deploymentReview>>
 type Review = Extract<DeploymentReview, { complete: false }>
 const wire = (tx: VersionedTransaction) => Buffer.from(tx.serialize()).toString('base64')
 async function simulate(tx: VersionedTransaction, r: Review, signed: boolean) {
-  const { value, context } = await rpc('simulateTransaction', [
+  const params = [
     wire(tx),
     {
       encoding: 'base64',
@@ -298,7 +307,15 @@ async function simulate(tx: VersionedTransaction, r: Review, signed: boolean) {
       sigVerify: signed,
       accounts: { encoding: 'base64', addresses },
     },
-  ])
+  ]
+  let result = await rpc('simulateTransaction', params)
+  // A different RPC node may be a few slots behind the blockhash provider.
+  // Retry the identical unsigned preview once, strictly before wallet approval.
+  if (!signed && result.value?.err === 'BlockhashNotFound') {
+    await new Promise((resolve) => setTimeout(resolve, 1200))
+    result = await rpc('simulateTransaction', params)
+  }
+  const { value, context } = result
   if (
     value.err ||
     !value.unitsConsumed ||
