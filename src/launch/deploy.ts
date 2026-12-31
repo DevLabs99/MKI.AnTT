@@ -297,7 +297,7 @@ async function readDeployment(bytes: Buffer, floor: number) {
 export type DeploymentReview = Awaited<ReturnType<typeof deploymentReview>>
 type Review = Extract<DeploymentReview, { complete: false }>
 const wire = (tx: VersionedTransaction) => Buffer.from(tx.serialize()).toString('base64')
-async function simulate(tx: VersionedTransaction, r: Review, signed: boolean) {
+async function simulate(tx: VersionedTransaction, r: Review, signed: boolean, blockhashSlot = r.slot) {
   const params = [
     wire(tx),
     {
@@ -312,7 +312,11 @@ async function simulate(tx: VersionedTransaction, r: Review, signed: boolean) {
   // A different RPC node may be a few slots behind the blockhash provider.
   // Retry the identical unsigned preview once, strictly before wallet approval.
   if (!signed && result.value?.err === 'BlockhashNotFound') {
-    await new Promise((resolve) => setTimeout(resolve, 1200))
+    const seen = result.context?.slot
+    const lag = Number.isSafeInteger(seen) ? Math.max(0, blockhashSlot - seen) : 0
+    // Allow half a second per missing slot, with a ten-second maximum.
+    const delay = Math.min(10_000, 1200 + 500 * lag)
+    await new Promise((resolve) => setTimeout(resolve, delay))
     result = await rpc('simulateTransaction', params)
   }
   const { value, context } = result
@@ -329,8 +333,11 @@ async function simulate(tx: VersionedTransaction, r: Review, signed: boolean) {
 }
 export async function simulateStep(r: Review) {
   const {
+    context,
     value: { blockhash, lastValidBlockHeight: expiry },
   } = await rpc('getLatestBlockhash', [{ commitment: 'confirmed', minContextSlot: r.slot }])
+  if (!Number.isSafeInteger(context?.slot) || context.slot < r.slot)
+    throw Error('Could not verify a fresh deployment blockhash. Nothing sent.')
   const tx = message(payer, r.step.ixs, blockhash)
   const quote = await rpc('getFeeForMessage', [
     Buffer.from(tx.message.serialize()).toString('base64'),
@@ -338,7 +345,7 @@ export async function simulateStep(r: Review) {
   ])
   if (tx.signatures.length !== 1 || !Number.isSafeInteger(expiry) || quote.value !== fee)
     throw Error('Unexpected mainnet transaction fee. Stop and review.')
-  const compute = await simulate(tx, r, false)
+  const compute = await simulate(tx, r, false, context.slot)
   return { tx, expiry, compute }
 }
 export type FeeChange = { cost: number; debit: number; total: number; floor: number }

@@ -336,16 +336,25 @@ test('Step 14 retries only a missing blockhash once and still validates the unsi
   const review = { step, balance: pay.lamports + step.debit, slot: 29 }
   const simulations = []
   let errors = ['BlockhashNotFound']
+  let blockhashSlot = 42
+  const delays = []
+  t.mock.method(globalThis, 'setTimeout', (resolve, delay) => {
+    delays.push(delay)
+    queueMicrotask(resolve)
+  })
   t.mock.method(globalThis, 'fetch', async (_url, init) => {
     const { method, params } = JSON.parse(init.body)
     if (method === 'getLatestBlockhash')
-      return reply({ value: { blockhash: hash, lastValidBlockHeight: 150 } })
+      return reply({
+        context: { slot: blockhashSlot },
+        value: { blockhash: hash, lastValidBlockHeight: 150 },
+      })
     if (method === 'getFeeForMessage') return reply({ value: fee })
     assert.equal(method, 'simulateTransaction')
     simulations.push(params)
     const err = errors.shift()
     return reply({
-      context: { slot: 30 },
+      context: { slot: err ? 30 : blockhashSlot + 1 },
       value: err ? { err } : { err: null, accounts, unitsConsumed: 5340 },
     })
   })
@@ -353,14 +362,20 @@ test('Step 14 retries only a missing blockhash once and still validates the unsi
   assert.equal(simulations.length, 2)
   assert.equal(simulations[0][1].sigVerify, false)
   assert.deepEqual(simulations[0], simulations[1])
+  assert.deepEqual(delays, [7200])
+  blockhashSlot = 90
   errors = ['BlockhashNotFound', 'BlockhashNotFound']
   await assert.rejects(simulateStep(review), /BlockhashNotFound/)
   assert.equal(simulations.length, 4)
+  assert.deepEqual(delays, [7200, 10000])
   errors = ['AccountNotFound']
   await assert.rejects(simulateStep(review), /AccountNotFound/)
   assert.equal(simulations.length, 5)
   accounts[1].lamports = 1
   await assert.rejects(simulateStep(review), /reclaim the buffer/)
+  blockhashSlot = review.slot - 1
+  await assert.rejects(simulateStep(review), /fresh deployment blockhash/)
+  assert.equal(delays.length, 2)
   assert.equal(simulations.length, 6)
 })
 test('Wrong buffer, out-of-policy fee and unexpected simulated debits stop deployment', async () => {
