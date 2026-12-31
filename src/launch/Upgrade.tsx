@@ -17,8 +17,8 @@ import {
   type UpgradeReview,
 } from './upgrade.ts'
 import pins from './mainnet.json' with { type: 'json' }
-import plan from './upgrade-plan.json' with { type: 'json' }
-import build from './graduation.json' with { type: 'json' }
+import plan from './opening-plan.json' with { type: 'json' }
+import build from './opening.json' with { type: 'json' }
 
 function Cost({ title, n }: { title: string; n: number }) {
   return (
@@ -65,7 +65,7 @@ export default function Upgrade() {
   const refresh = () => run('Checking finalized accounts', () => load())
   useEffect(() => {
     const title = document.title
-    document.title = '[MKI.Launch] · Graduation upgrade'
+    document.title = '[MKI.Launch] · Opening upgrade'
     void refresh()
     return () => {
       document.title = title
@@ -165,11 +165,14 @@ export default function Upgrade() {
           <section className="ml-hero">
             <img src="/frames/compare.webp" alt="" />
             <div>
-              <span className="ml-kicker">Graduation targets · Guard v2</span>
+              <span className="ml-kicker">Creator first buy · Guard v3</span>
               <h1>
-                <em>100–500</em> SOL
+                <em>30 SOL</em> opening
               </h1>
-              <p>Whole SOL targets and separate pre-bond and post-bond creator rewards for new launches.</p>
+              <p>
+                New launches use MKi mint addresses and a 30 SOL opening market cap. The optional first buy
+                runs inside the launch transaction.
+              </p>
             </div>
           </section>
           <div className="ml-strip">
@@ -196,7 +199,7 @@ export default function Upgrade() {
               {review?.complete ? (
                 <>
                   <h2>Upgrade verified</h2>
-                  <p>Guard v2 and the 2-of-3 authority match at finalized slot {review.deployedSlot}.</p>
+                  <p>Guard v3 and the 2-of-3 authority match at finalized slot {review.deployedSlot}.</p>
                   <a href="#launch/mainnet">Open the mainnet launchpad ↗</a>
                 </>
               ) : r ? (
@@ -216,7 +219,7 @@ export default function Upgrade() {
                         ? 'The MKI payer uploads the binary in ' +
                           uploads +
                           ' steps. You can close this page and resume from the last finalized write.'
-                        : 'Transfer the completed buffer to the vault, create Squads proposal 1 and vote for it. Only the vault can use the buffer after this step.'}
+                        : 'Transfer the completed buffer to the vault, create Squads proposal 2 and vote for it. Only the vault can use the buffer after this step.'}
                   </p>
                   {r.executing ? (
                     pins.operators

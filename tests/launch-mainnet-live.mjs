@@ -12,7 +12,7 @@ await checkProtection()
 if (review.complete) {
   const ready = await mainnet.readiness()
   console.log('Finalized launch guard verified at', ready.deployedSlot, ready.binary)
-  const upgrade = await upgradeReview(readFileSync('public/builds/launch-guard-v2.so'))
+  const upgrade = await upgradeReview(readFileSync('public/builds/launch-guard-v3.so'))
   if (!upgrade.complete && !upgrade.executing) {
     const { compute } = await simulateUpgrade(upgrade, payer)
     console.log('Unsigned upgrade simulation', upgrade.index + 1, compute, 'CU', upgrade.quote)

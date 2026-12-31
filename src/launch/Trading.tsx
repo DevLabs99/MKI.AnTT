@@ -27,7 +27,7 @@ export function FirstBuy({ value, onChange }: { value: string; onChange: (v: str
   return (
     <div className="ml-first">
       <label>
-        Creator first buy · optional
+        {network === 'mainnet' ? 'Creator first buy' : 'Creator buy after launch'} · optional
         <input
           placeholder="0.00"
           inputMode="decimal"
@@ -39,8 +39,9 @@ export function FirstBuy({ value, onChange }: { value: string; onChange: (v: str
       </label>
       <span>{network} SOL</span>
       <p>
-        Leave blank to skip. Review and sign this purchase separately after creation. Other buyers may trade
-        first.
+        {network === 'mainnet'
+          ? 'Leave blank to skip. With a buy, approve curve setup first. Your token and buy then launch together.'
+          : 'Devnet uses a separate buy after launch. Other wallets may trade first.'}
       </p>
     </div>
   )

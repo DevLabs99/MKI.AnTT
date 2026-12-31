@@ -37,66 +37,92 @@ export function walletAddress(s: string) {
     throw Error('Use an on-curve public wallet address.')
   return a
 }
-export function shape(spec: LaunchSpec) {
+export const openingSOL = 30
+export function shape(spec: LaunchSpec, opening = false) {
   validate(spec)
   const { curveFeeBps, poolFeeBps } = feeRates(spec)
   const custom = wholeTarget(spec.reserve)
-  return dbc.buildCurve({
-    token: {
-      tokenType: dbc.TokenType.SPLToken,
-      tokenBaseDecimal: 6,
-      tokenQuoteDecimal: 9,
-      tokenAuthorityOption: dbc.TokenAuthorityOption.Immutable,
-      totalTokenSupply: spec.supply,
-      leftover: 0,
-    },
-    fee: {
-      baseFeeParams: {
-        baseFeeMode: dbc.BaseFeeMode.FeeSchedulerLinear,
-        feeSchedulerParam: {
-          startingFeeBps: curveFeeBps,
-          endingFeeBps: curveFeeBps,
-          numberOfPeriod: 0,
-          totalDuration: 0,
-        },
+  if (opening && !custom) throw Error('Opening price requires a whole-SOL mainnet target.')
+  const build = (percentageSupplyOnMigration: number) =>
+    dbc.buildCurve({
+      token: {
+        tokenType: dbc.TokenType.SPLToken,
+        tokenBaseDecimal: 6,
+        tokenQuoteDecimal: 9,
+        tokenAuthorityOption: dbc.TokenAuthorityOption.Immutable,
+        totalTokenSupply: spec.supply,
+        leftover: 0,
       },
-      dynamicFeeEnabled: false,
-      collectFeeMode: dbc.CollectFeeMode.QuoteToken,
-      creatorTradingFeePercentage: spec.creatorPct,
-      poolCreationFee: 0,
-      enableFirstSwapWithMinFee: false,
-    },
-    migration: {
-      migrationOption: dbc.MigrationOption.MET_DAMM_V2,
-      migrationFeeOption: custom ? dbc.MigrationFeeOption.Customizable : dbc.MigrationFeeOption.FixedBps100,
-      ...(custom
-        ? {
-            migratedPoolFee: {
-              collectFeeMode: dbc.MigratedCollectFeeMode.QuoteToken,
-              dynamicFee: dbc.DammV2DynamicFeeMode.Disabled,
-              poolFeeBps,
-            },
-          }
-        : {}),
-      migrationFee: { feePercentage: 0, creatorFeePercentage: 0 },
-    },
-    liquidityDistribution: {
-      partnerLiquidityPercentage: 0,
-      partnerPermanentLockedLiquidityPercentage: 0,
-      creatorLiquidityPercentage: 0,
-      creatorPermanentLockedLiquidityPercentage: 100,
-    },
-    lockedVesting: {
-      totalLockedVestingAmount: 0,
-      numberOfVestingPeriod: 0,
-      cliffUnlockAmount: 0,
-      totalVestingDuration: 0,
-      cliffDurationFromMigrationTime: 0,
-    },
-    activationType: dbc.ActivationType.Timestamp,
-    percentageSupplyOnMigration: 25,
-    migrationQuoteThreshold: Number(spec.reserve),
-  })
+      fee: {
+        baseFeeParams: {
+          baseFeeMode: dbc.BaseFeeMode.FeeSchedulerLinear,
+          feeSchedulerParam: {
+            startingFeeBps: curveFeeBps,
+            endingFeeBps: curveFeeBps,
+            numberOfPeriod: 0,
+            totalDuration: 0,
+          },
+        },
+        dynamicFeeEnabled: false,
+        collectFeeMode: dbc.CollectFeeMode.QuoteToken,
+        creatorTradingFeePercentage: spec.creatorPct,
+        poolCreationFee: 0,
+        enableFirstSwapWithMinFee: false,
+      },
+      migration: {
+        migrationOption: dbc.MigrationOption.MET_DAMM_V2,
+        migrationFeeOption: custom
+          ? dbc.MigrationFeeOption.Customizable
+          : dbc.MigrationFeeOption.FixedBps100,
+        ...(custom
+          ? {
+              migratedPoolFee: {
+                collectFeeMode: dbc.MigratedCollectFeeMode.QuoteToken,
+                dynamicFee: dbc.DammV2DynamicFeeMode.Disabled,
+                poolFeeBps,
+              },
+            }
+          : {}),
+        migrationFee: { feePercentage: 0, creatorFeePercentage: 0 },
+      },
+      liquidityDistribution: {
+        partnerLiquidityPercentage: 0,
+        partnerPermanentLockedLiquidityPercentage: 0,
+        creatorLiquidityPercentage: 0,
+        creatorPermanentLockedLiquidityPercentage: 100,
+      },
+      lockedVesting: {
+        totalLockedVestingAmount: 0,
+        numberOfVestingPeriod: 0,
+        cliffUnlockAmount: 0,
+        totalVestingDuration: 0,
+        cliffDurationFromMigrationTime: 0,
+      },
+      activationType: dbc.ActivationType.Timestamp,
+      percentageSupplyOnMigration,
+      migrationQuoteThreshold: Number(spec.reserve),
+    })
+  if (!opening) return build(25)
+  // Solve M = Q*f/(1-f)^2 for f, the fraction of supply migrating.
+  // Correct the SDK's integer DAMM rounding, keeping Q exactly as entered.
+  const q = Number(spec.reserve)
+  let fraction = (2 * openingSOL) / (2 * openingSOL + q + Math.sqrt(q * (q + 4 * openingSOL)))
+  const supply = BigInt(spec.supply) * 1_000_000n
+  for (let i = 0; i < 5; i++) {
+    const curve = build(fraction * 100)
+    const value = curve.sqrtStartPrice ** 2n * supply
+    const error = value - ((BigInt(openingSOL) * 1_000_000_000n) << 128n)
+    if (
+      error > -(1n << 127n) &&
+      error < 1n << 127n &&
+      curve.curve.length === 1 &&
+      curve.migrationQuoteThreshold === reserveLamports(spec.reserve)
+    )
+      return curve
+    fraction -=
+      ((Number(error) / 2 ** 128 / 1e9) * fraction * (1 - fraction)) / ((1 + fraction) * openingSOL)
+  }
+  throw Error('Cannot reproduce the 30 SOL opening value.')
 }
 export function toWeb3(i: Instruction) {
   return new TransactionInstruction({
@@ -127,6 +153,7 @@ export async function instructions(
   configKey: string,
   mint: string,
   network: Network = 'devnet',
+  opening = false,
 ) {
   const chain = networks[network]
   if (
@@ -143,7 +170,7 @@ export async function instructions(
     baseMint = createNoopSigner(walletAddress(mint))
   if (new Set([creator, configKey, mint]).size !== 3 || partner === configKey || partner === mint)
     throw Error('Mint, config and wallet must be distinct.')
-  const curve = shape(spec)
+  const curve = shape(spec, opening)
   const pool = await dbc.deriveDbcPoolAddress(WSOL, baseMint.address, config.address)
   const ac = {
     payer,
@@ -187,7 +214,7 @@ export async function instructions(
   const custom = index >= rangeBase
   const { curveFeeBps, poolFeeBps } = feeRates(spec)
   const args = Buffer.alloc(custom ? 7 : 3)
-  args[0] = custom ? index >> 8 : 1
+  args[0] = custom ? (index >> 8) + (opening ? 0x10 : 0) : 1
   args[1] = index & 255
   args[2] = spec.creatorPct
   if (custom) {
@@ -213,7 +240,7 @@ export async function instructions(
     guard,
   ]
   const terms = {
-    version: index >= rangeBase ? 2 : 1,
+    version: opening ? 3 : index >= rangeBase ? 2 : 1,
     cluster: chain.genesis,
     guard: chain.program,
     dbc: DBC,
@@ -243,43 +270,19 @@ export async function instructions(
 }
 export type Terms = Awaited<ReturnType<typeof instructions>>['terms']
 export type Account = { owner: PublicKey; data: Uint8Array; executable?: boolean }
-export function decodeLaunch(
-  cfg: Account | null,
-  p: Account | null,
-  m: Account | null,
-  terms: Terms,
-  initial = false,
-) {
+export function checkConfig(cfg: Account | null, terms: Terms) {
+  if (!cfg || cfg.executable || String(cfg.owner) !== DBC || cfg.data.length !== 1048)
+    throw Error('Missing or invalid curve configuration.')
+  const a = dbc.getPoolConfigDecoder().decode(cfg.data)
+  const supply = BigInt(terms.units) * 1_000_000n
   if (
-    !cfg ||
-    !p ||
-    !m ||
-    String(cfg.owner) !== DBC ||
-    String(p.owner) !== DBC ||
-    String(m.owner) !== TOKEN ||
-    cfg.data.length !== 1048 ||
-    p.data.length !== 424 ||
-    m.data.length !== 82
-  )
-    throw Error('Missing launch data or unexpected program owner.')
-  const a = dbc.getPoolConfigDecoder().decode(cfg.data),
-    state = dbc.getVirtualPoolDecoder().decode(p.data),
-    b = state.poolState
-  const same = (a: ArrayLike<number>, b: ArrayLike<number>) => Buffer.from(a).equals(Buffer.from(b))
-  const v = Buffer.from(m.data),
-    supply = BigInt(terms.units) * 1000000n
-  if (
-    !same(a.discriminator, dbc.POOL_CONFIG_DISCRIMINATOR) ||
-    !same(state.discriminator, dbc.VIRTUAL_POOL_DISCRIMINATOR) ||
-    b.config !== terms.config ||
-    b.baseMint !== terms.mint ||
-    b.creator !== terms.creator ||
+    !Buffer.from(a.discriminator).equals(Buffer.from(dbc.POOL_CONFIG_DISCRIMINATOR)) ||
     a.feeClaimer !== terms.partner ||
     a.leftoverReceiver !== terms.creator ||
     a.quoteMint !== WSOL
   )
-    throw Error('Launch accounts do not match the signed specification.')
-  const custom = terms.version === 2
+    throw Error('Unexpected curve configuration or creator.')
+  const custom = terms.version >= 2
   const raw = Buffer.from(cfg.data)
   if (
     terms.graduationConfig !== (custom ? CUSTOM_CONFIG : DAMM_CONFIG) ||
@@ -315,6 +318,39 @@ export function decodeLaunch(
     a.curve.slice(1).some((pt) => pt.liquidity !== 0n || pt.sqrtPrice !== 0n)
   )
     throw Error('On-chain curve or distribution differs from the signed specification.')
+}
+export function decodeLaunch(
+  cfg: Account | null,
+  p: Account | null,
+  m: Account | null,
+  terms: Terms,
+  initial = false,
+) {
+  if (
+    !cfg ||
+    !p ||
+    !m ||
+    String(cfg.owner) !== DBC ||
+    String(p.owner) !== DBC ||
+    String(m.owner) !== TOKEN ||
+    cfg.data.length !== 1048 ||
+    p.data.length !== 424 ||
+    m.data.length !== 82
+  )
+    throw Error('Missing launch data or unexpected program owner.')
+  checkConfig(cfg, terms)
+  const state = dbc.getVirtualPoolDecoder().decode(p.data),
+    b = state.poolState
+  const same = (a: ArrayLike<number>, b: ArrayLike<number>) => Buffer.from(a).equals(Buffer.from(b))
+  const v = Buffer.from(m.data),
+    supply = BigInt(terms.units) * 1000000n
+  if (
+    !same(state.discriminator, dbc.VIRTUAL_POOL_DISCRIMINATOR) ||
+    b.config !== terms.config ||
+    b.baseMint !== terms.mint ||
+    b.creator !== terms.creator
+  )
+    throw Error('Launch accounts do not match the signed specification.')
   if (
     v.readUInt32LE(0) !== 0 ||
     v.readUInt32LE(46) !== 0 ||

@@ -39,6 +39,8 @@ import { LaunchScope, useLaunch } from './context.ts'
 import { deploymentRoute, upgradeRoute, routeNetwork } from './networks.ts'
 import Deploy from './Deploy.tsx'
 import Upgrade from './Upgrade.tsx'
+import openingBuild from './opening.json' with { type: 'json' }
+import { useMint, MintAddress, DraftAddress } from './MintAddress.tsx'
 import graduation from './graduation.json' with { type: 'json' }
 import { walletAddress, shape } from './venue.ts'
 import build from './build.json' with { type: 'json' }
@@ -92,13 +94,6 @@ const mainnetDraft = {
   creatorPct: 100,
   curveFeeBps: defaultFeeBps,
   poolFeeBps: defaultFeeBps,
-  partner: '',
-}
-const legacyDraft = {
-  reserve: defaults.reserve,
-  creatorPct: defaults.creatorPct,
-  curveFeeBps: undefined,
-  poolFeeBps: undefined,
   partner: '',
 }
 function RewardRates({
@@ -205,7 +200,7 @@ function Rehearsal({
   )
 }
 function Verification({ verified, generation }: { verified: boolean; generation: number }) {
-  const manifest = generation === 2 ? graduation : build
+  const manifest = generation === 3 ? openingBuild : generation === 2 ? graduation : build
   const { chain } = useLaunch()
   return (
     <details className="ml-card ml-details">
@@ -218,7 +213,7 @@ function Verification({ verified, generation }: { verified: boolean; generation:
         value.
       </p>
       <p>
-        LiteSVM tests {generation === 2 ? '802 profiles' : 'eight templates'} against captured {chain.name}{' '}
+        LiteSVM tests {generation >= 2 ? '802 profiles' : 'eight templates'} against captured {chain.name}{' '}
         programs. The browser model above is illustrative. Wallet review separately simulates your exact
         transaction on {chain.name}.
       </p>
@@ -242,7 +237,11 @@ function Verification({ verified, generation }: { verified: boolean; generation:
         <a href={repo + '/blob/main/tests/launch-vm.mjs'} target="_blank" rel="noreferrer">
           LiteSVM tests ↗
         </a>
-        <a href={repo + '/tree/main/native/launch-guard'} target="_blank" rel="noreferrer">
+        <a
+          href={repo + '/tree/main/native/' + (generation === 3 ? 'launch-opening' : 'launch-guard')}
+          target="_blank"
+          rel="noreferrer"
+        >
           Rust source ↗
         </a>
       </div>
@@ -276,11 +275,12 @@ function LaunchScreen({ route }: { route: string }) {
   const lastKey = main ? 'mki.launch.mainnet.last' : 'mki.launch.last'
   const sig = route.startsWith(base + '/') ? route.slice(base.length + 1) : ''
   const [generation, setGeneration] = useState(0)
-  const [range, setRange] = useState(main)
+  const range = main
   const [spec, change] = useState<LaunchSpec>({ ...defaults, ...(main ? mainnetDraft : {}) }),
     [mode, setMode] = useState<Scenario>(modes[0]),
     [provider, setProvider] = useState<Wallet>(),
     [owner, setOwner] = useState('')
+  const mint = useMint(sig ? '' : owner)
   const [details, setDetails] = useState({ ...blank })
   const [uploadBusy, busy] = useState(false)
   const withProfile = active(details)
@@ -310,7 +310,7 @@ function LaunchScreen({ route }: { route: string }) {
     [sent, setSent] = useState('')
   const running = useRef(false),
     reviewPane = useRef<HTMLDivElement>(null)
-  const preview = range && generation !== 2
+  const preview = main && generation !== 3
   const invalid = (() => {
     if (range && !wholeTarget(spec.reserve)) return targetError
     try {
@@ -329,6 +329,7 @@ function LaunchScreen({ route }: { route: string }) {
     canPrepare =
       !blocked &&
       !preview &&
+      !!mint.key &&
       (!withProfile || !!spec.uri) &&
       !!owner &&
       status === 'Verified' &&
@@ -368,10 +369,6 @@ function LaunchScreen({ route }: { route: string }) {
     try {
       const ready = await readiness()
       setGeneration(ready.generation)
-      if (ready.generation === 2 && !range) {
-        setRange(true)
-        update(mainnetDraft)
-      }
       setStatus('Verified')
     } catch (e) {
       setStatus('Unavailable')
@@ -447,7 +444,13 @@ function LaunchScreen({ route }: { route: string }) {
         typeof action === 'object'
           ? await prepareTrade(sig, owner, action)
           : action === 'Launch'
-            ? await prepare(spec, owner, mode)
+            ? await prepare(
+                spec,
+                owner,
+                mode,
+                mint.key,
+                main ? creatorInput(first, rules(spec).threshold) : 0n,
+              )
             : action === 'Claim pre-bond' || action === 'Claim post-bond'
               ? await prepareClaim(sig, owner, action)
               : await follow(sig, owner, action)
@@ -457,11 +460,18 @@ function LaunchScreen({ route }: { route: string }) {
     run('Checking wallet and transaction', async () => {
       if (!plan || !provider || !agree || location.hash !== route || status !== 'Verified') return
       const action = plan.action
+      if (
+        (action === 'Launch' || action === 'Configure') &&
+        (String(mint.key?.publicKey) !== plan.terms.mint ||
+          (main && (plan.first?.input ?? 0n) !== creatorInput(first, rules(spec).threshold)))
+      )
+        throw Error('The mint or creator order changed. Review again.')
+      let nextPlan: Plan | undefined
       try {
         const submitted = await signSend(plan, provider, (s) => {
           setSent(s)
           if (action === 'Launch') {
-            const nextIntent = { sig: s, owner, amount: first }
+            const nextIntent = { sig: s, owner, amount: main ? '' : first }
             remember(nextIntent, main)
             queue(nextIntent)
             setLast(s)
@@ -474,7 +484,24 @@ function LaunchScreen({ route }: { route: string }) {
         })
         setTask('Waiting for finalization')
         const slot = await waitFinal(submitted)
-        if (action === 'Launch') {
+        if (action === 'Configure') {
+          if (location.hash === route) {
+            setTask('Curve ready. Verifying launch and first buy')
+            const ready = await prepare(spec, owner, mode, mint.key, plan.first!.input)
+            if (
+              ready.action !== 'Launch' ||
+              ready.hash !== plan.hash ||
+              ready.terms.config !== plan.terms.config
+            )
+              throw Error('Curve ready. Check the original settings before continuing.')
+            if (location.hash === route) {
+              nextPlan = ready
+              setSent('')
+            }
+          }
+        } else if (action === 'Launch') {
+          mint.reset()
+          setFirst('')
           if (location.hash === route) location.hash = base + '/' + submitted
         } else {
           if (plan.trade?.creatorBuy) skip()
@@ -482,7 +509,7 @@ function LaunchScreen({ route }: { route: string }) {
           setNotice(action + ' finalized at slot ' + fmt(slot) + '.')
         }
       } finally {
-        setPlan(undefined)
+        setPlan(nextPlan)
         setAgree(false)
       }
     })
@@ -506,9 +533,10 @@ function LaunchScreen({ route }: { route: string }) {
         spec,
         profile: withProfile ? normalize(profile) : undefined,
         creatorBuyLamports: creatorInput(first, rules(spec).threshold),
-        curve: shape(spec),
+        mint: mint.key?.publicKey.toBase58(),
+        curve: shape(spec, main),
         model: modes.map((x) => rehearse(spec, x)),
-        build: range ? graduation : build,
+        build: range ? openingBuild : build,
       },
       spec.symbol + '-launch-draft',
     )
@@ -525,6 +553,7 @@ function LaunchScreen({ route }: { route: string }) {
             disabled={blocked}
             onClick={() => {
               reset()
+              mint.reset()
               void provider?.disconnect?.().catch(() => {})
               setProvider(undefined)
               setOwner('')
@@ -572,20 +601,17 @@ function LaunchScreen({ route }: { route: string }) {
           {wallet}
         </header>
         <main>
-          <section className="ml-hero">
-            <img alt="" src={sig ? '/frames/compare.webp' : '/frames/prover.webp'} />
-            <div>
-              <span className="ml-kicker">Meteora DBC → DAMM v2</span>
-              <h1>
-                Launch <em>{sig ? 'report' : 'rehearsal'}</em>
-              </h1>
-              <p>
-                {sig
-                  ? 'Check finalized accounts against the signed launch.'
-                  : 'Set the rules. Try to break them. Launch on ' + network + '.'}
-              </p>
-            </div>
-          </section>
+          {!sig && (
+            <section className="ml-hero ml-new">
+              <img src="/frames/prover.webp" alt="" />
+              <div>
+                <span className="ml-kicker">Meteora · Solana {network}</span>
+                <h1>
+                  Launch a <em>token</em>
+                </h1>
+              </div>
+            </section>
+          )}
           <div className="ml-strip">
             <span className={'ml-indicator ' + status}>
               {status === 'Verified'
@@ -594,9 +620,7 @@ function LaunchScreen({ route }: { route: string }) {
                   ? 'Checking ' + network
                   : 'Check unavailable'}
             </span>
-            <span>Lean 4</span>
-            <span>AnTT</span>
-            <span>LiteSVM</span>
+            {main && <span className="ml-real">Mainnet · real SOL</span>}
             <button
               disabled={blocked}
               aria-label={'Refresh ' + network}
@@ -605,30 +629,28 @@ function LaunchScreen({ route }: { route: string }) {
               <RefreshCw size={15} /> Refresh
             </button>
           </div>
-          {main && (
-            <section className="ml-net-note" aria-live="polite">
-              <strong>Mainnet · real SOL</strong>
+          {main && status === 'Unavailable' && (
+            <p className="ml-result ml-fail" role="alert">
+              {error || 'Launch verification unavailable.'}
+            </p>
+          )}
+          {main && !sig && preview && status === 'Verified' && (
+            <div className="ml-net-note">
+              <strong>Launch preview</strong>
               <span>
-                {status === 'Verified'
-                  ? 'Review each wallet request carefully. Network fees can apply even if a transaction fails.'
-                  : status === 'Checking'
-                    ? 'Checking the launch guard and 2-of-3 custody…'
-                    : 'Signing is locked. ' + (error || 'Verify the launch guard to continue.')}
+                New launches are paused until the upgrade is verified. Existing tokens are available.
+                Profile uploads still cost SOL.
               </span>
-              {status !== 'Verified' && !blocked && <a href={deploymentRoute}>Deployment review ↗</a>}
-            </section>
+            </div>
           )}
           {sig ? (
-            <div className="ml-grid ml-record">
+            <div key={sig} className="ml-grid ml-record">
               <section className="ml-card">
-                <div className="ml-title">
-                  <h2>{t ? t.name : 'Verify launch'}</h2>
-                  {t && <span className="ml-tag">{t.symbol}</span>}
-                </div>
                 {t && c && report ? (
                   <>
                     <TokenProfile key={t.mint} name={t.name} symbol={t.symbol} uri={t.uri} />
-                    <div className="ml-result">
+                    <MintAddress address={t.mint} />
+                    <div className="ml-stage">
                       <b>
                         {c.migrated
                           ? 'Graduated to DAMM v2'
@@ -636,90 +658,100 @@ function LaunchScreen({ route }: { route: string }) {
                             ? 'Ready to graduate'
                             : 'Bonding curve active'}
                       </b>
-                      Launch terms verified at finalized slot {fmt(report.observedSlot)}.
+                      {!c.migrated && (
+                        <>
+                          <span>
+                            {display(c.quote, 9)} / {display(t.threshold, 9)} SOL
+                          </span>
+                          <progress
+                            aria-label="Graduation"
+                            max={Number(t.threshold)}
+                            value={Number(c.quote)}
+                          />
+                        </>
+                      )}
                     </div>
-                    <Row label="Issued supply">{fmt(t.units)}</Row>
-                    <Row label="Mint / freeze authorities">Revoked</Row>
-                    {t.version === 2 && <RewardRates rates={t} />}
-                    <Row label="Creator / partner split">
-                      {t.creatorPct}% / {100 - t.creatorPct}%
-                    </Row>
-                    <Row label="Permanent LP lock">100% configured</Row>
-                    {report.liquidity && (
-                      <Row label="Pool liquidity locked">
-                        {report.liquidity.fullyLocked
-                          ? '100% on-chain'
-                          : String((report.liquidity.permanent * 10000n) / report.liquidity.total / 100n) +
-                            '% of current pool'}
-                      </Row>
+                    {report.first && (
+                      <Row label="Creator bought first">{display(report.first.input, 9)} SOL</Row>
                     )}
-                    <Row label="Graduation reserve">{sol(t.threshold)} SOL</Row>
-                    {!c.migrated && (
-                      <>
-                        <Row label="Current reserve">{sol(c.quote)} SOL</Row>
-                        <progress max={Number(t.threshold)} value={Number(c.quote)} />
-                      </>
-                    )}
-                    <Row label={t.version === 2 ? 'Pre-bond creator balance' : 'Unclaimed creator fees'}>
-                      {fmt(c.creatorFees)} lamports
-                    </Row>
-                    <Row label={t.version === 2 ? 'Pre-bond partner balance' : 'Unclaimed partner fees'}>
-                      {fmt(c.partnerFees)} lamports
-                    </Row>
-                    <p>
-                      Unclaimed counters can fall after a claim. The split applies separately to each swap
-                      on the bonding curve.
-                    </p>
-                    {t.version === 2 && (
-                      <>
-                        <p className="ml-caption">
-                          Post-bond fees accrue to the locked position in this DAMM v2 pool. Shares can fall
-                          as other liquidity enters.
-                        </p>
-                        {owner === t.creator && !plan && (
-                          <>
-                            {c.creatorFees > 0n && (
-                              <button
-                                className="ml-outline"
-                                disabled={blocked || status !== 'Verified'}
-                                onClick={() => start('Claim pre-bond')}
-                              >
-                                Review pre-bond claim · {display(c.creatorFees, 9)} SOL
-                              </button>
-                            )}
-                            {c.migrated && (
-                              <button
-                                className="ml-outline"
-                                disabled={blocked || status !== 'Verified'}
-                                onClick={() => start('Claim post-bond')}
-                              >
-                                Review post-bond claim
-                              </button>
-                            )}
-                          </>
-                        )}
-                      </>
-                    )}
-                    {!c.migrated && !plan && (
-                      <>
-                        <p>
-                          {owner
-                            ? 'Review a separate transaction to advance this ' + network + ' launch.'
-                            : 'Connect a ' +
-                              network +
-                              ' wallet to finish this curve or migrate its liquidity.'}
-                        </p>
+                    {t.version >= 2 && (
+                      <div className="ml-claim">
+                        <div className="ml-title">
+                          <h2>Creator rewards</h2>
+                        </div>
+                        <Row label={c.migrated ? 'Pre-bond available' : 'Available'}>
+                          {display(c.creatorFees, 9)} SOL
+                        </Row>
+                        {owner !== t.creator ? (
+                          <p>Connect the creator wallet to claim.</p>
+                        ) : !c.migrated && !c.creatorFees ? (
+                          <p>Rewards appear here as trades settle.</p>
+                        ) : null}
                         <button
                           className="ml-primary"
-                          disabled={blocked || !owner || status !== 'Verified'}
-                          onClick={() => start(c.quote >= t.threshold ? 'Graduate' : 'Buy')}
+                          disabled={
+                            !owner ||
+                            owner !== t.creator ||
+                            !!plan ||
+                            blocked ||
+                            status !== 'Verified' ||
+                            (!c.migrated && c.creatorFees === 0n)
+                          }
+                          onClick={() => start(c.creatorFees > 0n ? 'Claim pre-bond' : 'Claim post-bond')}
                         >
-                          {c.quote >= t.threshold
-                            ? 'Review DAMM v2 migration'
-                            : 'Review purchase to fill reserve'}
+                          Claim rewards
                         </button>
-                      </>
+                        {c.migrated && c.creatorFees > 0n && owner === t.creator && (
+                          <button
+                            className="ml-outline"
+                            disabled={!!plan || blocked || status !== 'Verified'}
+                            onClick={() => start('Claim post-bond')}
+                          >
+                            Claim post-bond rewards
+                          </button>
+                        )}
+                        {c.migrated && (
+                          <p>
+                            Post-bond earnings are checked against your locked position when you review.
+                          </p>
+                        )}
+                      </div>
                     )}
+                    {!c.migrated && c.quote >= t.threshold && !plan && (
+                      <button
+                        className="ml-primary"
+                        disabled={blocked || !owner || status !== 'Verified'}
+                        onClick={() => start('Graduate')}
+                      >
+                        Review DAMM v2 migration
+                      </button>
+                    )}
+                    <details>
+                      <summary>Token details</summary>
+                      <Row label="Issued supply">{fmt(t.units)}</Row>
+                      <Row label="Mint / freeze authorities">Revoked</Row>
+                      {t.version === 3 && <Row label="Opening market cap">30 SOL</Row>}
+                      {t.version >= 2 && <RewardRates rates={t} />}
+                      <Row label="Creator / partner split">
+                        {t.creatorPct}% / {100 - t.creatorPct}%
+                      </Row>
+                      <Row label="Permanent LP lock">
+                        {report.liquidity?.fullyLocked ? '100% on-chain' : '100% configured'}
+                      </Row>
+                      <Row label="Partner balance">{display(c.partnerFees, 9)} SOL</Row>
+                      {t.version === 1 && (
+                        <Row label="Unclaimed creator fees">{display(c.creatorFees, 9)} SOL</Row>
+                      )}
+                      {!c.migrated && c.quote < t.threshold && !plan && (
+                        <button
+                          className="ml-outline"
+                          disabled={blocked || !owner || status !== 'Verified'}
+                          onClick={() => start('Buy')}
+                        >
+                          Review purchase to fill reserve
+                        </button>
+                      )}
+                    </details>
                   </>
                 ) : (
                   <p>Waiting for a successful finalized {network} launch and matching guard.</p>
@@ -740,10 +772,8 @@ function LaunchScreen({ route }: { route: string }) {
                     locked={blocked || !!plan || status !== 'Verified'}
                   />
                 )}
-                <section className="ml-card">
-                  <div className="ml-title">
-                    <h2>On-chain record</h2>
-                  </div>
+                <details className="ml-card">
+                  <summary>On-chain record</summary>
                   {t && report && (
                     <>
                       <Row label="Launch slot">{fmt(report.launchSlot)}</Row>
@@ -824,11 +854,11 @@ function LaunchScreen({ route }: { route: string }) {
                       </button>
                     </div>
                   )}
-                </section>
+                </details>
               </div>
             </div>
           ) : (
-            <div className="ml-grid">
+            <div key="builder" className="ml-grid ml-builder">
               <section className="ml-card ml-config">
                 <div className="ml-title">
                   <h2>Token setup</h2>
@@ -853,6 +883,15 @@ function LaunchScreen({ route }: { route: string }) {
                       />
                     </label>
                   </div>
+                  <Artwork
+                    value={details}
+                    change={changeProfile}
+                    processing={busy}
+                    lock={blocked || !!plan}
+                    alert={setError}
+                    external={!!spec.uri && !withProfile}
+                    reset={() => changeProfile({ ...blank })}
+                  />
                   <div className="ml-pair">
                     <label>
                       Fixed supply
@@ -890,28 +929,10 @@ function LaunchScreen({ route }: { route: string }) {
                     </label>
                   </div>
                   {main && (
-                    <div id="ml-target-hint" className="ml-caption">
-                      {range && <>Enter any whole amount from 100 to 500 SOL. </>}
-                      {status === 'Verified' && generation === 1 && (
-                        <>
-                          {range && (
-                            <>
-                              Draft only until the <a href={upgradeRoute}>Squads upgrade ↗</a> is
-                              verified.{' '}
-                            </>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setRange(!range)
-                              update(range ? legacyDraft : mainnetDraft)
-                            }}
-                          >
-                            {range ? 'Use current targets' : 'Preview 100–500 SOL'}
-                          </button>
-                        </>
-                      )}
-                    </div>
+                    <p id="ml-target-hint" className="ml-caption">
+                      Choose a whole amount from 100 to 500 SOL. Opening market cap stays at 30 SOL before
+                      any buys.
+                    </p>
                   )}
                   {range ? (
                     <section aria-label="Creator rewards" className="ml-rewards">
@@ -919,7 +940,7 @@ function LaunchScreen({ route }: { route: string }) {
                         <h2>Creator rewards</h2>
                         <span className="ml-tag">Up to 3%</span>
                       </div>
-                      <p>Choose each rate after Meteora’s 20% share of the trading fee.</p>
+                      <p>After Meteora’s 20% share.</p>
                       <div className="ml-pair">
                         <label>
                           Pre-bond
@@ -953,10 +974,7 @@ function LaunchScreen({ route }: { route: string }) {
                       <div aria-live="polite">
                         <RewardRates rates={spec} />
                       </div>
-                      <p>
-                        Pre-bond rewards can be shared with a partner. Post-bond rewards depend on your
-                        locked share of this DAMM v2 pool. Rounding applies.
-                      </p>
+                      <p>Post-bond rewards depend on your locked share of the pool.</p>
                       <details>
                         <summary>Pre-bond split · {spec.creatorPct}% to creator</summary>
                         <div className="ml-percent">
@@ -1018,15 +1036,6 @@ function LaunchScreen({ route }: { route: string }) {
                       </label>
                     </>
                   )}
-                  <Artwork
-                    value={details}
-                    change={changeProfile}
-                    processing={busy}
-                    lock={blocked || !!plan}
-                    alert={setError}
-                    external={!!spec.uri && !withProfile}
-                    reset={() => changeProfile({ ...blank })}
-                  />
                   <FirstBuy
                     value={first}
                     onChange={(v) => {
@@ -1057,70 +1066,88 @@ function LaunchScreen({ route }: { route: string }) {
                       {percent(spec.curveFeeBps ?? defaultFeeBps)} /{' '}
                       {percent(spec.poolFeeBps ?? defaultFeeBps)}
                     </Row>
-                    <Row label="Supply at migration">≈ 25%</Row>
+                    {!main && <Row label="Supply at migration">≈ 25%</Row>}
                     <Row label="Lock beneficiary">Creator</Row>
                     <Row label="Mint / freeze authority">None</Row>
                   </details>
                 </fieldset>
-                {withProfile && !plan && (
-                  <ProfileUpload
-                    owner={owner}
-                    wallet={provider}
-                    profile={invalid ? profile : normalize(profile)}
-                    uri={spec.uri}
-                    done={(uri) => update({ uri })}
-                    invalid={!!invalid || preview || status !== 'Verified' || mode !== modes[0]}
-                    locked={blocked}
-                    working={busy}
-                  />
-                )}
-                {invalid && (
-                  <p role="alert" className="ml-error">
-                    {invalid}
-                  </p>
-                )}
-                <p className="ml-caption">
-                  {main ? 'Mainnet uses real SOL.' : 'Devnet SOL only.'} The graduation reserve is a target
-                  for buyers, separate from the cost to create the token.
-                </p>
-                {!owner && (
-                  <p>
-                    Select {network} in Phantom or Solflare, then connect {main ? 'your' : 'a test'} wallet.
-                  </p>
-                )}
-                {!plan && (
-                  <button className="ml-primary" onClick={() => start('Launch')} disabled={!canPrepare}>
-                    <Play size={16} />
-                    {preview && generation === 1
-                      ? 'Awaiting guard upgrade'
-                      : mode !== modes[0]
-                        ? 'Failed scenario · launch blocked'
-                        : withProfile && !spec.uri
-                          ? 'Upload profile before launch'
-                          : 'Simulate ' + network + ' launch'}
-                  </button>
-                )}
-                <button className="ml-save" disabled={!!invalid} onClick={downloadSpec}>
-                  <Download size={15} /> Save launch specification
-                </button>
               </section>
-              <div>
-                {invalid ? (
-                  <section className="ml-card">
-                    <h2>Check token details</h2>
-                    <p>{invalid}</p>
-                  </section>
-                ) : (
-                  <Rehearsal
-                    s={spec}
-                    mode={mode}
-                    set={(m) => {
-                      reset()
-                      setMode(m)
-                    }}
-                    locked={blocked || !!plan}
-                  />
-                )}
+              <div className="ml-stack">
+                <section className="ml-card ml-preview">
+                  <div className="ml-identity">
+                    {details.image ? (
+                      <img src={'data:image/webp;base64,' + details.image} alt="Token preview" />
+                    ) : (
+                      <span className="ml-initial">{spec.symbol.slice(0, 1) || '?'}</span>
+                    )}
+                    <div>
+                      <h2>{spec.name || 'Token preview'}</h2>
+                      <span>{spec.symbol || 'Ticker'}</span>
+                    </div>
+                  </div>
+                  {owner ? (
+                    <DraftAddress mint={mint} />
+                  ) : (
+                    <p>
+                      Connect your wallet to generate a contract address ending in <strong>MKi</strong>.
+                    </p>
+                  )}
+                  {main && <Row label="Opening market cap">30 SOL</Row>}
+                  <Row label="Graduate at">{spec.reserve || '…'} SOL</Row>
+                  <Row label={main ? 'Creator first buy' : 'Creator buy after launch'}>
+                    {first ? first + ' SOL' : 'None'}
+                  </Row>
+                  {invalid && (
+                    <p role="alert" className="ml-error">
+                      {invalid}
+                    </p>
+                  )}
+                  {withProfile && !plan && (
+                    <ProfileUpload
+                      owner={owner}
+                      wallet={provider}
+                      profile={invalid ? profile : normalize(profile)}
+                      uri={spec.uri}
+                      done={(uri) => update({ uri })}
+                      invalid={!!invalid || status !== 'Verified' || mode !== modes[0]}
+                      locked={blocked}
+                      working={busy}
+                    />
+                  )}
+                  {!plan && (
+                    <button className="ml-primary" onClick={() => start('Launch')} disabled={!canPrepare}>
+                      <Play size={16} />
+                      {preview
+                        ? 'Awaiting guard upgrade'
+                        : mode !== modes[0]
+                          ? 'Failed scenario · launch blocked'
+                          : withProfile && !spec.uri
+                            ? 'Upload profile before launch'
+                            : 'Simulate ' + network + ' launch'}
+                    </button>
+                  )}
+                  {owner && (
+                    <small className="ml-caption">Review the SOL cost of each step before signing.</small>
+                  )}
+                </section>
+                <details className="ml-card ml-advanced">
+                  <summary>Advanced checks</summary>
+                  {!invalid && (
+                    <Rehearsal
+                      s={spec}
+                      mode={mode}
+                      set={(m) => {
+                        reset()
+                        setMode(m)
+                      }}
+                      locked={blocked || !!plan}
+                    />
+                  )}
+                  <button className="ml-save" disabled={!!invalid} onClick={downloadSpec}>
+                    <Download size={15} />
+                    Save launch specification
+                  </button>
+                </details>
               </div>
             </div>
           )}
@@ -1140,31 +1167,41 @@ function LaunchScreen({ route }: { route: string }) {
             {plan && (
               <section className="ml-card">
                 <div className="ml-title">
-                  <h2>Review {plan.action.toLowerCase()}</h2>
+                  <h2>
+                    {plan.action === 'Configure'
+                      ? '1. Set up the curve'
+                      : plan.action === 'Launch' && plan.first
+                        ? '2. Launch and buy'
+                        : 'Review ' + plan.action.toLowerCase()}
+                  </h2>
                   <span className="ml-tag">{label} simulation</span>
                 </div>
                 <p>
-                  {plan.action === 'Launch'
-                    ? 'Creates the mint, curve and config in one guarded transaction.'
-                    : plan.trade
-                      ? (plan.trade.creatorBuy
-                          ? 'Your token is already live on ' +
-                            network +
-                            '. This is a separate purchase and does not guarantee first position. '
-                          : plan.trade.fill
-                            ? 'Fills the remaining curve reserve. '
-                            : '') +
-                        'Swap on ' +
-                        plan.trade.venue +
-                        ' with a 0.5% slippage limit.'
-                      : plan.claim
-                        ? 'Sends accrued SOL to the original creator wallet. The locked position stays in place.'
-                        : 'Moves the completed curve into a DAMM v2 pool. The creator position will be permanently locked.'}
+                  {plan.action === 'Configure'
+                    ? 'This pays for the curve settings only. The setup deposit stays on-chain if you stop. Your token opens for trading only when the next transaction creates it and completes your buy.'
+                    : plan.action === 'Launch'
+                      ? plan.first
+                        ? 'The mint, pool and creator purchase succeed together. If the purchase fails, the launch rolls back. Network fees still apply.'
+                        : 'Creates the mint and opens the pool without a creator buy.'
+                      : plan.trade
+                        ? (plan.trade.creatorBuy
+                            ? 'Your token is already live on ' +
+                              network +
+                              '. This is a separate purchase and does not guarantee first position. '
+                            : plan.trade.fill
+                              ? 'Fills the remaining curve reserve. '
+                              : '') +
+                          'Swap on ' +
+                          plan.trade.venue +
+                          ' with a 0.5% slippage limit.'
+                        : plan.claim
+                          ? 'Sends accrued SOL to the original creator wallet. The locked position stays in place.'
+                          : 'Moves the completed curve into a DAMM v2 pool. The creator position will be permanently locked.'}
                 </p>
                 <Row label="Token">
                   {plan.terms.name} · {plan.terms.symbol}
                 </Row>
-                {plan.terms.version === 2 && <RewardRates rates={plan.terms} />}
+                {!plan.claim && plan.terms.version >= 2 && <RewardRates rates={plan.terms} />}
                 {plan.claim && (
                   <>
                     <Row label="Creator payout">{display(plan.claim.amount, 9)} SOL</Row>
@@ -1173,7 +1210,7 @@ function LaunchScreen({ route }: { route: string }) {
                     {!!plan.deposit && <Row label="New token account deposit">{amounts(plan.deposit)}</Row>}
                   </>
                 )}
-                {plan.action === 'Launch' && (
+                {(plan.action === 'Launch' || plan.action === 'Configure') && (
                   <>
                     <Row label="Fixed units">{fmt(plan.terms.units)}</Row>
                     <Row label="Target">{sol(plan.terms.threshold)} SOL</Row>
@@ -1182,19 +1219,33 @@ function LaunchScreen({ route }: { route: string }) {
                     </Row>
                     <Row label="Permanent lock">100%</Row>
                     <Row label="Metadata URL">{plan.terms.uri || 'Empty'}</Row>
-                    {first && (
-                      <Row label="Optional purchase">
-                        {first} {network} SOL · separate approval
-                      </Row>
+                    {plan.first && (
+                      <>
+                        <Row label="Creator first buy">{display(plan.first.input, 9)} SOL</Row>
+                        <Row label="Creator receives">
+                          {display(plan.first.output, 6)} {plan.terms.symbol}
+                        </Row>
+                        {plan.action === 'Launch' && (
+                          <Row label="Temporary deposit · returned">{amounts(plan.first.rent)}</Row>
+                        )}
+                      </>
                     )}
+                    <MintAddress address={plan.terms.mint} />
                   </>
                 )}
                 <Row label="Network">Solana {network}</Row>
-                <Row label="Launch guard">{chain.program}</Row>
-                <Row label="Payer">{plan.actor}</Row>
-                <Row label="Partner">{plan.terms.partner}</Row>
-                <Row label="Mint">{plan.terms.mint}</Row>
-                <Row label="Curve">{plan.terms.pool}</Row>
+                <details>
+                  <summary>Addresses and verification</summary>
+                  <Row label="Launch guard">{chain.program}</Row>
+                  <Row label="Payer">{plan.actor}</Row>
+                  <Row label="Partner">{plan.terms.partner}</Row>
+                  <Row label="Mint">{plan.terms.mint}</Row>
+                  <Row label="Curve">{plan.terms.pool}</Row>
+                  <Row label="Config">{plan.terms.config}</Row>
+                  <Row label="Compute">{fmt(plan.compute)} CU</Row>
+                  <p>Specification SHA-256</p>
+                  <code>{plan.hash}</code>
+                </details>
                 {plan.trade && (
                   <>
                     <Row label="Swap pool">{plan.trade.pool}</Row>
@@ -1215,13 +1266,11 @@ function LaunchScreen({ route }: { route: string }) {
                     </Row>
                   </>
                 )}
-                <Row label="Compute">{fmt(plan.compute)} CU</Row>
                 <Row label="Network fee">{amounts(plan.fee)}</Row>
                 <Row label={plan.debit < 0 ? 'Net SOL received after fee' : 'Simulated debit incl. fee'}>
                   {amounts(Math.abs(plan.debit))}
                 </Row>
-                <p>Specification SHA-256</p>
-                <code>{plan.hash}</code>
+                {main && <p>Network fees can apply even when a transaction fails.</p>}
                 <label className="ml-accept">
                   <input
                     type="checkbox"
@@ -1248,10 +1297,8 @@ function LaunchScreen({ route }: { route: string }) {
             )}
           </div>
           {!plan && (
-            <section className="ml-card ml-find">
-              <div className="ml-title">
-                <h2>Find a launch</h2>
-              </div>
+            <details className="ml-card ml-find" open={!main || undefined}>
+              <summary>Find a launch</summary>
               <form
                 onSubmit={(e) => {
                   e.preventDefault()
@@ -1295,7 +1342,7 @@ function LaunchScreen({ route }: { route: string }) {
                   </a>
                 )}
               </div>
-            </section>
+            </details>
           )}
           <Verification verified={status === 'Verified'} generation={generation} />
         </main>

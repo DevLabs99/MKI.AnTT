@@ -4,10 +4,19 @@ import { homedir } from 'node:os'
 import { resolve } from 'node:path'
 import { digest } from '../src/engine.ts'
 import { checker } from '../lab/prove.mjs'
+const opening = process.argv.includes('--opening')
 const graduation = process.argv.includes('--graduation')
-const name = graduation ? 'Graduation' : 'Rules'
-const manifest = graduation ? 'src/launch/graduation.json' : 'src/launch/build.json'
-const binary = graduation ? 'public/builds/launch-guard-v2.so' : 'public/builds/launch-guard.so'
+const name = opening ? 'Opening' : graduation ? 'Graduation' : 'Rules'
+const manifest = opening
+  ? 'src/launch/opening.json'
+  : graduation
+    ? 'src/launch/graduation.json'
+    : 'src/launch/build.json'
+const binary = opening
+  ? 'public/builds/launch-guard-v3.so'
+  : graduation
+    ? 'public/builds/launch-guard-v2.so'
+    : 'public/builds/launch-guard.so'
 if (graduation) await import('./launch-rounding.mjs')
 const sources = Object.fromEntries(
   ['lean', 'antt'].map((k) => [k, readFileSync('proofs/launch/' + name + '.' + k, 'utf8')]),
@@ -59,7 +68,7 @@ const env = {
   MKI_MODELS: models,
   CARGO_ENCODED_RUSTFLAGS: '--remap-path-prefix=' + cargoHome + '=/home/agent/.cargo',
 }
-const crate = 'native/launch-guard'
+const crate = opening ? 'native/launch-opening' : 'native/launch-guard'
 const compile = () => {
   execFileSync(
     cargo,
@@ -78,7 +87,9 @@ const compile = () => {
   const dest = crate + '/target/guard.so'
   execFileSync(root + '/llvm/bin/llvm-objcopy', [
     '--strip-all',
-    crate + '/target/sbpfv3-solana-solana/release/mki_launch_guard.so',
+    crate +
+      '/target/sbpfv3-solana-solana/release/' +
+      (opening ? 'mki_launch_opening.so' : 'mki_launch_guard.so'),
     dest,
   ])
   return readFileSync(dest)

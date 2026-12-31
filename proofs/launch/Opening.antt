@@ -1,0 +1,59 @@
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
+from native.Nat use div-add-mod, add-mul, mul_assoc, mul_comm, mul-add-div
+
+pub floorShare : (product creator rem : ℕ) →
+  product ≡ creator * 100 + rem → rem < 100 → creator ≡ product / 100
+floorShare product creator rem split bounded = omega (split, bounded)
+
+pub splitConserves : (net creator : ℕ) → creator ≤ net → creator + (net - creator) ≡ net
+splitConserves net creator cap = omega (cap)
+
+pub exactRemainder : (net creator partner : ℕ) → creator + partner ≡ net → partner ≡ net - creator
+exactRemainder net creator partner total = omega (total)
+
+pub oneShort : (expected paid partner net : ℕ) →
+  paid + 1 ≡ expected → paid + partner ≡ net → expected ≤ net → net - expected < partner
+oneShort expected paid partner net short total cap = omega (short, total, cap)
+
+pub noEarlyMigration : (reserve required amount : ℕ) →
+  reserve + amount + 1 ≤ required → reserve + amount < required
+noEarlyMigration reserve required amount early = omega (early)
+
+pub lockAll : (locked free total : ℕ) →
+  locked + free ≡ total → total ≤ locked → free ≡ 0
+lockAll locked free total allocated full = omega (allocated, full)
+
+pub reserveCap : (beforeIn delta threshold : ℕ) →
+  beforeIn + delta ≤ threshold → threshold ≤ 500000000000 → beforeIn + delta ≤ 500000000000
+reserveCap beforeIn delta threshold cap limit = omega (cap, limit)
+
+pub minimumTarget : (sol : ℕ) → 100 ≤ sol → 100000000000 ≤ sol * 1000000000
+minimumTarget sol lo = omega (lo)
+
+pub maximumTarget : (sol : ℕ) → sol ≤ 500 → sol * 1000000000 ≤ 500000000000
+maximumTarget sol hi = omega (hi)
+
+pub fixedSupply : (sold left capacity : ℕ) →
+  sold + left ≡ capacity → capacity ≤ 1000000000000000 → sold ≤ 1000000000000000
+fixedSupply sold left capacity total limit = omega (total, limit)
+
+pub priceStep : (sqrtStart sqrtEnd step : ℕ) →
+  sqrtStart + step ≡ sqrtEnd → sqrtStart ≤ sqrtEnd
+priceStep sqrtStart sqrtEnd step move = omega (move)
+
+pub rewardRateCap : (gross creator : ℕ) →
+  gross ≤ 375 → creator ≤ gross * 80 → creator ≤ 300 * 100
+rewardRateCap gross creator limit allocation = omega (limit, allocation)
+
+pub rewardConservation : (fee protocol creator other : ℕ) →
+  protocol ≤ fee → creator + other ≡ fee - protocol → protocol + creator + other ≡ fee
+rewardConservation fee protocol creator other cut split = omega (cut, split)
+
+pub firstBuyDelivery : (supply reserve received minimum : ℕ) →
+  reserve + received ≡ supply → minimum ≤ received → 0 < minimum → reserve < supply
+firstBuyDelivery supply reserve received minimum pool floor positive = omega (pool, floor, positive)
+
+pub openingSpend : (gross fee net limit : ℕ) →
+  net + fee ≡ gross → gross ≤ limit → net ≤ limit
+openingSpend gross fee net limit total cap = omega (total, cap)

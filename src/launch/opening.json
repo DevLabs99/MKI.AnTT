@@ -1,0 +1,9 @@
+{
+  "models": "ef36d0a491abf8019e321f383b09d70e97b01017562c247582ed7a49229a3a34",
+  "binary": "a0adb28aa2a18a5e2461ca79b8a46d278a0c513a796bd4d2e186407727c9a89d",
+  "bytes": 19208,
+  "tools": "anza-xyz/platform-tools v1.59",
+  "target": "sbpfv3-solana-solana",
+  "lean": "4.36.0",
+  "antt": "3237c14"
+}

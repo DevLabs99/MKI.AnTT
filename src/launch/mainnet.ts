@@ -8,6 +8,9 @@ import build from './build.json' with { type: 'json' }
 import pins from './mainnet.json' with { type: 'json' }
 import graduation from './graduation.json' with { type: 'json' }
 import plan from './upgrade-plan.json' with { type: 'json' }
+import opening from './opening.json' with { type: 'json' }
+import next from './opening-plan.json' with { type: 'json' }
+export const graduationSlot = 488209170
 export const originalSlot = 488012675
 
 export const payer = pins.operators[0]
@@ -106,7 +109,7 @@ export async function mainnetState(multiple: Multiple, minContextSlot = 0) {
     !multi ||
     multi.executable ||
     String(multi.owner) !== pins.squads ||
-    (multiHash !== pins.multiHash && multiHash !== plan.multiHash)
+    (multiHash !== pins.multiHash && multiHash !== plan.multiHash && multiHash !== next.multiHash)
   )
     throw Error('The MKI 2-of-3 configuration has changed. Review Squads custody before signing.')
   if (!fee || fee.executable || String(fee.owner) !== DAMM || (await sha(fee.data)) !== pins.feeConfigHash)
@@ -138,17 +141,24 @@ export async function mainnetState(multiple: Multiple, minContextSlot = 0) {
       )
   }
   const v2 = data?.data.length === 45 + graduation.bytes
-  const manifest = v2 ? graduation : build
+  const v3 = data?.data.length === 45 + opening.bytes
+  const manifest = v3 ? opening : v2 ? graduation : build
   const deployedSlot = program || data ? await verifiedGuard(program, data, slot, manifest) : null
-  if (v2 && (multiHash !== plan.multiHash || !deployedSlot || deployedSlot <= originalSlot))
+  if (
+    v2 &&
+    ((multiHash !== plan.multiHash && multiHash !== next.multiHash) || deployedSlot !== graduationSlot)
+  )
     throw Error('Cannot verify the approved guard upgrade.')
+  if (v3 && (multiHash !== next.multiHash || !deployedSlot || deployedSlot <= graduationSlot))
+    throw Error('Cannot verify the atomic launch upgrade.')
+  if (!v2 && !v3 && deployedSlot && deployedSlot !== originalSlot) throw Error('Unknown launch release.')
   if (!deployedSlot && buffer) bufferBytes(buffer)
   return {
     slot,
     deployedSlot,
     buffer,
     wallet,
-    generation: v2 ? 2 : 1,
+    generation: v3 ? 3 : v2 ? 2 : 1,
     binary: manifest.binary,
     multiHash,
     data,

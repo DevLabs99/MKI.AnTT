@@ -30,10 +30,10 @@ import {
   checkUpgradeEffect,
 } from '../src/launch/upgrade.ts'
 import pins from '../src/launch/mainnet.json' with { type: 'json' }
-import plan from '../src/launch/upgrade-plan.json' with { type: 'json' }
-import build from '../src/launch/graduation.json' with { type: 'json' }
-const elf = readFileSync('public/builds/launch-guard-v2.so')
-const rent = { buffer: 42922675, data: 42943275, tx: 1302950, proposal: 1251450, existing: 28523275 }
+import plan from '../src/launch/opening-plan.json' with { type: 'json' }
+import build from '../src/launch/opening.json' with { type: 'json' }
+const elf = readFileSync('public/builds/launch-guard-v3.so')
+const rent = { buffer: 49885475, data: 49906075, tx: 1302950, proposal: 1251450, existing: 42943275 }
 const account = (owner, lamports, data = Buffer.alloc(0)) => ({
   owner: pk(owner),
   lamports,
@@ -107,19 +107,19 @@ test('v2 instructions fit the largest metadata packet and are confined to mainne
     }
 })
 test('upgrade limits include both members, failed attempts and adjusted priority fees', async (t) => {
-  assert.equal(steps, 22)
+  assert.equal(steps, 25)
   assert.deepEqual(costs(rent, 0, 0), {
-    upfront: 45609075,
-    net: 17106400,
-    refund: 28502675,
-    debit: 42928675,
+    upfront: 52589875,
+    net: 9667200,
+    refund: 42922675,
+    debit: 49891475,
     cost: 6000,
   })
-  assert.equal(costs(rent, 21 * 65000, 21, 65000).upfront, 46907075)
-  assert.equal(costs(rent, 21 * 65000, 21, 65000).net, 18404400)
-  assert.throws(() => costs(rent, 21 * 65000, 21, 65001))
-  assert.throws(() => costs(rent, 1390926, 0))
-  assert.throws(() => costs({ ...rent, existing: rent.existing - 1893601 }, 0, 0))
+  assert.equal(costs(rent, 24 * 65000, 24, 65000).upfront, 54064875)
+  assert.equal(costs(rent, 24 * 65000, 24, 65000).net, 11142200)
+  assert.throws(() => costs(rent, 24 * 65000, 24, 65001))
+  assert.throws(() => costs(rent, 2410126, 0))
+  assert.throws(() => costs({ ...rent, existing: rent.existing - 2332801 }, 0, 0))
   assert.throws(() => costs(rent, 0, 1))
   const attempts = pins.operators.map((actor, i) => ({ actor, signature: String(i + 1).repeat(88) }))
   t.mock.method(globalThis, 'fetch', async (_, o) => {
@@ -167,7 +167,7 @@ test('resume checks each finalized buffer write, deposit and actor before signin
   assert.equal(String(loader), pins.loader)
 })
 test('proposal and execution cannot interchange signers or substitute instructions', () => {
-  const review = { executing: true, balances: [100000, 100000, 0], quote: costs(rent, 126000, 21) }
+  const review = { executing: true, balances: [100000, 100000, 0], quote: costs(rent, 144000, 24) }
   assert.throws(() => checkMember(review, payer))
   assert.throws(() => checkMember(review, pins.operators[2]))
   assert.equal(checkMember(review, pins.operators[1]), 1)

@@ -114,6 +114,7 @@ try {
   assert.equal(await btn('See the test launch ↗').count(), 0)
   const deployed = await page.getByText('Guard verified', { exact: true }).count()
   if (deployed) {
+    await page.getByText('Advanced checks', { exact: true }).click()
     const target = page.getByRole('spinbutton', { name: 'Graduate at (SOL)' })
     assert.equal(await target.inputValue(), '100')
     assert.equal(await target.getAttribute('min'), '100')
@@ -149,18 +150,10 @@ try {
     assert(await btn('Save launch specification').isEnabled())
     await split.fill('100')
     await rewards.locator('summary').click()
-    const preview = !!(await btn('Use current targets').count())
-    if (preview) {
+    await page.getByText('Advanced checks', { exact: true }).click()
+    if (await btn('Awaiting guard upgrade').count())
       assert(await btn('Awaiting guard upgrade').isDisabled())
-      await btn('Use current targets').click()
-      assert.equal(await pre.count(), 0)
-      assert.equal(await post.count(), 0)
-      assert.equal(await page.getByRole('combobox', { name: 'Graduate at' }).inputValue(), '0.01')
-      await btn('Preview 100–500 SOL').click()
-      assert.equal(await pre.inputValue(), '100')
-      assert.equal(await post.inputValue(), '100')
-      assert.equal(await target.inputValue(), '100')
-    }
+    else assert(await btn('Simulate mainnet launch').isDisabled())
     await snapshot('graduation-desktop')
     await fit(390)
     await snapshot('graduation-mobile')
@@ -213,6 +206,7 @@ try {
   }
   assert(!requests.includes('sendTransaction'))
   await page.getByRole('link', { name: 'Open devnet ↗' }).click()
+  await page.getByText('Advanced checks', { exact: true }).click()
   await page.getByText('Break my launch', { exact: true }).waitFor()
   assert.equal(await btn('Disconnect wallet').count(), 0)
   assert.equal(await btn('Simulate devnet launch').count(), 1)

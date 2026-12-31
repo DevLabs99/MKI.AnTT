@@ -87,7 +87,7 @@ try {
     .waitFor()
   await p.getByLabel('X / Twitter').fill('@MKIAnTT')
   await p.getByLabel('Telegram', { exact: true }).fill('https://t.me/examplegroup')
-  const first = p.getByLabel(/Creator first buy/)
+  const first = p.getByLabel(/Creator buy after launch/)
   await first.fill('0.2')
   await p
     .getByText(/at or below the graduation target/)
@@ -95,6 +95,7 @@ try {
     .waitFor()
   await first.fill('0.002')
   const pending = p.waitForEvent('download')
+  await txt('Advanced checks').click()
   await btn('Save launch specification').click()
   const draft = JSON.parse(readFileSync(await (await pending).path()))
   assert.equal(draft.profile.twitter, 'https://x.com/MKIAnTT')

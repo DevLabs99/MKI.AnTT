@@ -362,15 +362,33 @@ export function TokenProfile({ uri, name, symbol }: { uri: string; name: string;
       active = false
     }
   }, [uri, name, symbol, readAgain])
-  if (!uri) return null
+  const [broken, setBroken] = useState(false)
   return (
     <div className="ml-public-profile">
+      <div className="ml-identity">
+        {details?.image && !broken ? (
+          <img
+            alt={symbol + ' token'}
+            src={details.image}
+            referrerPolicy="no-referrer"
+            onError={() => setBroken(true)}
+          />
+        ) : (
+          <span className="ml-initial">{symbol.slice(0, 1)}</span>
+        )}
+        <div>
+          <h2>{name}</h2>
+          <span>{symbol}</span>
+        </div>
+      </div>
+      {broken && (
+        <button type="button" onClick={() => setBroken(false)}>
+          Retry image
+        </button>
+      )}
       {details ? (
         <>
           <div className="ml-profile-data">
-            {details.image && (
-              <img alt={symbol + ' token'} src={details.image} referrerPolicy="no-referrer" />
-            )}
             <div>
               {details.description && <p>{details.description}</p>}
               <div className="ml-links">
@@ -408,9 +426,11 @@ export function TokenProfile({ uri, name, symbol }: { uri: string; name: string;
           )}
         </p>
       ) : null}
-      <a href={uri} target="_blank" rel="noopener noreferrer nofollow ugc">
-        <Link2 size={13} /> {isProfile(uri) ? 'Token metadata' : 'External metadata'} ↗
-      </a>
+      {uri && !isProfile(uri) && (
+        <a href={uri} target="_blank" rel="noopener noreferrer nofollow ugc">
+          <Link2 size={13} /> External metadata ↗
+        </a>
+      )}
     </div>
   )
 }

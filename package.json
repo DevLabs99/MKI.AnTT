@@ -90,6 +90,8 @@
     "test:launch": "node --test tests/launch.mjs tests/launch-market.mjs tests/launch-mainnet.mjs tests/launch-graduation.mjs tests/launch-upload.mjs",
     "test:launch-mainnet": "node tests/launch-deploy-vm.mjs && node tests/launch-vm.mjs --mainnet && node tests/launch-upload-vm.mjs",
     "test:launch-graduation": "node scripts/launch-rounding.mjs && node tests/launch-upgrade-vm.mjs && node tests/launch-vm.mjs --graduation",
+    "test:launch-opening": "node tests/launch-vm.mjs --opening && node tests/launch-vm.mjs --opening --client",
+    "test:launch-opening-ui": "node tests/launch-opening-ui.mjs",
     "test:launch-mainnet-live": "node tests/launch-mainnet-live.mjs",
     "test:launch-mainnet-ui": "node tests/launch-mainnet-ui.mjs",
     "test:launch-upload-ui": "node tests/launch-upload-ui.mjs",
@@ -111,6 +113,7 @@
     "@solana/web3.js": "1.98.4",
     "buffer": "6.0.3",
     "fflate": "0.8.2",
+    "libsodium-wrappers": "0.9.0",
     "lucide-react": "^0.552.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"

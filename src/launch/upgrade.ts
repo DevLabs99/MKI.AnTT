@@ -15,7 +15,7 @@ import {
   mainnetState,
   bufferBytes,
   checkBinary,
-  originalSlot,
+  graduationSlot,
   programMatches,
   type StateAccount,
 } from './mainnet.ts'
@@ -25,17 +25,17 @@ import { assertLocation, upgradeRoute } from './networks.ts'
 import { message, pk } from './venue.ts'
 import { sha } from './policy.ts'
 import pins from './mainnet.json' with { type: 'json' }
-import build from './graduation.json' with { type: 'json' }
-import plan from './upgrade-plan.json' with { type: 'json' }
+import build from './opening.json' with { type: 'json' }
+import plan from './opening-plan.json' with { type: 'json' }
 
-export const upfrontCap = 47_000_000
-export const netCap = 19_000_000
+export const upfrontCap = 55_000_000
+export const netCap = 12_000_000
 export const uploads = uploadCount(build.bytes)
 export const steps = uploads + 2
 const { rpc, multiple, cluster } = mainnet
 const journal = 'mki.launch.upgrade.' + plan.buffer
 export const lastUpgrade = () => pending(journal)
-export const upgradeBytes = () => releaseBytes(build, '/builds/launch-guard-v2.so')
+export const upgradeBytes = () => releaseBytes(build, '/builds/launch-guard-v3.so')
 const feature = 'EhisBfVtGvEA8bVCVN5VMaYEaX6iTfoUrmcDi8LY7Kxy'
 const squadsData = 'Fy3YMJCvwbAXUgUM5b91ucUVA3jYzwWLHL3MwBqKsh8n'
 const squadsDigest = 'e1c596fdcf397686dfa67cc568c8c2e4696a1ef6949de4c2d251527913af7f1e'
@@ -134,13 +134,14 @@ export async function verifyProposal(
 }
 async function readReview(bytes: Buffer, minSlot: number) {
   const state = await mainnetState(multiple, minSlot)
-  if (state.generation === 2 && state.deployedSlot)
+  if (state.generation === 3 && state.deployedSlot)
     return { complete: true as const, slot: state.slot, deployedSlot: state.deployedSlot }
   if (
-    state.deployedSlot !== originalSlot ||
+    state.generation !== 2 ||
+    state.deployedSlot !== graduationSlot ||
     !state.data ||
     build.bytes + 45 - state.data.data.length > 10240 ||
-    plan.seed !== 'MKI-G2-' + build.binary.slice(0, 24) ||
+    plan.seed !== 'MKI-G3-' + build.binary.slice(0, 24) ||
     String(await PublicKey.createWithSeed(pk(payer), plan.seed, loader)) !== plan.buffer
   )
     throw Error('Unexpected guard release or upload address.')
@@ -188,7 +189,7 @@ async function readReview(bytes: Buffer, minSlot: number) {
   )
   const rent: Rent = { buffer, data, tx: txRent, proposal: proposalRent, existing: state.data.lamports }
   if (executing) await verifyProposal(buf, tx, proposal, multi, rent)
-  else if (tx || proposal) throw Error('Squads transaction 1 is already in use.')
+  else if (tx || proposal) throw Error('Squads transaction 2 is already in use.')
   const upload = executing ? null : uploadStep(bytes, buf, buffer, pk(plan.buffer), plan.seed)
   const index = upload?.index ?? (executing ? uploads + 1 : uploads)
   const history = await rpc('getSignaturesForAddress', [

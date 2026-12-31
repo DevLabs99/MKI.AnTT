@@ -1,0 +1,299 @@
+{
+  "seed": "MKI-G3-a0adb28aa2a18a5e2461ca79",
+  "buffer": "HSwg9ixYWGqRUNjE8hrHGoqzvmkceUjLBF2MYmTwqRhW",
+  "tx": "H8voU6vQHV5qWu5FbiPTHKwvMnHm9a5c2ub65vKzFoeQ",
+  "proposal": "AbtrkNzB5zpE6HTW5irRECCXWGat9RDKaYMaAWm3LmhT",
+  "multiHash": "1eaaad88af522c821ce4313d5bd28a9b64ef8d032e27b9a9a0a542a4bfc85a37",
+  "txHash": "0ab7670b37b35d5b0576f821619a1eb30a0d4405cba5e127b154ee515b262677",
+  "proposalHash": "bd559cad22e2cb0039f8e1e4bee7507c00fb270675bef453795be50cd4d24239",
+  "sizes": [
+    378,
+    358
+  ],
+  "submit": [
+    {
+      "program": "BPFLoaderUpgradeab1e11111111111111111111111",
+      "keys": [
+        [
+          "HSwg9ixYWGqRUNjE8hrHGoqzvmkceUjLBF2MYmTwqRhW",
+          1,
+          0
+        ],
+        [
+          "AWirvGYNbpP1na15RvPGfBfKY25HHyC9du27uWab1fqe",
+          0,
+          1
+        ],
+        [
+          "DBLGyG37ivGXqkFNK9usU5Joz2vedxAMCoja9xhwujxX",
+          0,
+          0
+        ]
+      ],
+      "data": "BAAAAA=="
+    },
+    {
+      "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+      "keys": [
+        [
+          "2Mw5t7L3PPQui9aj3pRrZb5mCNQGmuVto5rYotS7LZc8",
+          1,
+          0
+        ],
+        [
+          "H8voU6vQHV5qWu5FbiPTHKwvMnHm9a5c2ub65vKzFoeQ",
+          1,
+          0
+        ],
+        [
+          "AWirvGYNbpP1na15RvPGfBfKY25HHyC9du27uWab1fqe",
+          0,
+          1
+        ],
+        [
+          "AWirvGYNbpP1na15RvPGfBfKY25HHyC9du27uWab1fqe",
+          1,
+          1
+        ],
+        [
+          "11111111111111111111111111111111",
+          0,
+          0
+        ]
+      ],
+      "data": "MPpOqNDi2tMAABUBAAABAQQItPHYjXdl1i7W2M0vdxJOefAsoXmTDffmnvIjMrmnB7wElmrtiI2Bzo4y7s2d1uMn2Bxn6Szvx3J4yy+OK5V6PWkA8G0RK+jWqzGkgAnM641MhKI8BDh9jiJho0AeTMZM9GBVEAm85n4TOCtMkGm2PTE3NIg1+/Jbvhoo8Vhfni2NVluY6xAqcyBuIPf7YzkHtUiO+dRLrbBfi6pMIhtrXQKo9pFOiKGw4hAVPvdjrisAwrk9FsEk0sBTehAEgAAABqfVFxksXFEhjMlMPUrxf1ja7gibof1E49vZigAAAAAGp9UXGMd0yShWY5hpHV62i164o5tLbVxzVVshAAAAAAEFBwECAwQGBwAEAAMAAAAAAA=="
+    },
+    {
+      "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+      "keys": [
+        [
+          "2Mw5t7L3PPQui9aj3pRrZb5mCNQGmuVto5rYotS7LZc8",
+          0,
+          0
+        ],
+        [
+          "AbtrkNzB5zpE6HTW5irRECCXWGat9RDKaYMaAWm3LmhT",
+          1,
+          0
+        ],
+        [
+          "AWirvGYNbpP1na15RvPGfBfKY25HHyC9du27uWab1fqe",
+          0,
+          1
+        ],
+        [
+          "AWirvGYNbpP1na15RvPGfBfKY25HHyC9du27uWab1fqe",
+          1,
+          1
+        ],
+        [
+          "11111111111111111111111111111111",
+          0,
+          0
+        ]
+      ],
+      "data": "3DxJ4B5sT58CAAAAAAAAAAA="
+    },
+    {
+      "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+      "keys": [
+        [
+          "2Mw5t7L3PPQui9aj3pRrZb5mCNQGmuVto5rYotS7LZc8",
+          0,
+          0
+        ],
+        [
+          "AWirvGYNbpP1na15RvPGfBfKY25HHyC9du27uWab1fqe",
+          1,
+          1
+        ],
+        [
+          "AbtrkNzB5zpE6HTW5irRECCXWGat9RDKaYMaAWm3LmhT",
+          1,
+          0
+        ]
+      ],
+      "data": "kCWkiLzYKvgA"
+    }
+  ],
+  "votes": [
+    [
+      {
+        "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+        "keys": [
+          [
+            "2Mw5t7L3PPQui9aj3pRrZb5mCNQGmuVto5rYotS7LZc8",
+            0,
+            0
+          ],
+          [
+            "EDVCnvQmdFkAoYiCiVDaL7sJ7YwJCy3atKME245KGksv",
+            1,
+            1
+          ],
+          [
+            "AbtrkNzB5zpE6HTW5irRECCXWGat9RDKaYMaAWm3LmhT",
+            1,
+            0
+          ]
+        ],
+        "data": "kCWkiLzYKvgA"
+      },
+      {
+        "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+        "keys": [
+          [
+            "2Mw5t7L3PPQui9aj3pRrZb5mCNQGmuVto5rYotS7LZc8",
+            0,
+            0
+          ],
+          [
+            "AbtrkNzB5zpE6HTW5irRECCXWGat9RDKaYMaAWm3LmhT",
+            1,
+            0
+          ],
+          [
+            "H8voU6vQHV5qWu5FbiPTHKwvMnHm9a5c2ub65vKzFoeQ",
+            0,
+            0
+          ],
+          [
+            "EDVCnvQmdFkAoYiCiVDaL7sJ7YwJCy3atKME245KGksv",
+            0,
+            1
+          ],
+          [
+            "DBLGyG37ivGXqkFNK9usU5Joz2vedxAMCoja9xhwujxX",
+            1,
+            0
+          ],
+          [
+            "JufLTS7RZhtCqEJN5sMyN8mcYRqe1sHWcDFkkSirnpk",
+            1,
+            0
+          ],
+          [
+            "84te49XdKiHeodE6pPDyBd3hTDwPjvZ5GBSDfEpNuf9M",
+            1,
+            0
+          ],
+          [
+            "HSwg9ixYWGqRUNjE8hrHGoqzvmkceUjLBF2MYmTwqRhW",
+            1,
+            0
+          ],
+          [
+            "AWirvGYNbpP1na15RvPGfBfKY25HHyC9du27uWab1fqe",
+            1,
+            0
+          ],
+          [
+            "BPFLoaderUpgradeab1e11111111111111111111111",
+            0,
+            0
+          ],
+          [
+            "SysvarRent111111111111111111111111111111111",
+            0,
+            0
+          ],
+          [
+            "SysvarC1ock11111111111111111111111111111111",
+            0,
+            0
+          ]
+        ],
+        "data": "wgihV5mkGas="
+      }
+    ],
+    [
+      {
+        "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+        "keys": [
+          [
+            "2Mw5t7L3PPQui9aj3pRrZb5mCNQGmuVto5rYotS7LZc8",
+            0,
+            0
+          ],
+          [
+            "DFQhcwJyzHDR2wkc6BhANAV8d6yp5VckmSD6cpMBKY15",
+            1,
+            1
+          ],
+          [
+            "AbtrkNzB5zpE6HTW5irRECCXWGat9RDKaYMaAWm3LmhT",
+            1,
+            0
+          ]
+        ],
+        "data": "kCWkiLzYKvgA"
+      },
+      {
+        "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+        "keys": [
+          [
+            "2Mw5t7L3PPQui9aj3pRrZb5mCNQGmuVto5rYotS7LZc8",
+            0,
+            0
+          ],
+          [
+            "AbtrkNzB5zpE6HTW5irRECCXWGat9RDKaYMaAWm3LmhT",
+            1,
+            0
+          ],
+          [
+            "H8voU6vQHV5qWu5FbiPTHKwvMnHm9a5c2ub65vKzFoeQ",
+            0,
+            0
+          ],
+          [
+            "DFQhcwJyzHDR2wkc6BhANAV8d6yp5VckmSD6cpMBKY15",
+            0,
+            1
+          ],
+          [
+            "DBLGyG37ivGXqkFNK9usU5Joz2vedxAMCoja9xhwujxX",
+            1,
+            0
+          ],
+          [
+            "JufLTS7RZhtCqEJN5sMyN8mcYRqe1sHWcDFkkSirnpk",
+            1,
+            0
+          ],
+          [
+            "84te49XdKiHeodE6pPDyBd3hTDwPjvZ5GBSDfEpNuf9M",
+            1,
+            0
+          ],
+          [
+            "HSwg9ixYWGqRUNjE8hrHGoqzvmkceUjLBF2MYmTwqRhW",
+            1,
+            0
+          ],
+          [
+            "AWirvGYNbpP1na15RvPGfBfKY25HHyC9du27uWab1fqe",
+            1,
+            0
+          ],
+          [
+            "BPFLoaderUpgradeab1e11111111111111111111111",
+            0,
+            0
+          ],
+          [
+            "SysvarRent111111111111111111111111111111111",
+            0,
+            0
+          ],
+          [
+            "SysvarC1ock11111111111111111111111111111111",
+            0,
+            0
+          ]
+        ],
+        "data": "wgihV5mkGas="
+      }
+    ]
+  ]
+}

@@ -1,5 +1,5 @@
 // Use finalized program images captured by launch:capture for the selected cluster. Never use a funded key in this suite.
-import { LiteSVM, FailedTransactionMetadata } from '../lab/node_modules/litesvm/dist/index.js'
+import { LiteSVM, Rent, FailedTransactionMetadata } from '../lab/node_modules/litesvm/dist/index.js'
 import { Keypair, ComputeBudgetProgram, SystemProgram } from '@solana/web3.js'
 import * as d from '@meteora-ag/dynamic-bonding-curve-sdk'
 import * as k from '@solana/kit'
@@ -29,7 +29,11 @@ import { recordProgram, unpack, header } from '../src/launch/record.ts'
 import { uploadPlan } from '../src/launch/upload.ts'
 import { blank } from '../src/launch/profile.ts'
 import { checkBinary } from '../src/launch/mainnet.ts'
-const graduation = process.argv.includes('--graduation')
+import { testMint } from './launch-mint.mjs'
+import { openingOrder } from '../src/launch/creator.ts'
+const opening = process.argv.includes('--opening')
+const graduation = opening || process.argv.includes('--graduation')
+let vanity = opening ? await testMint() : null
 const main = graduation || process.argv.includes('--mainnet')
 const targets = graduation ? Array.from({ length: 401 }, (_, i) => String(i + 100)) : reserves
 const chain = main ? networks.mainnet : networks.devnet
@@ -42,13 +46,20 @@ const dir = main ? '.build/launch-mainnet/' : '.build/launch/',
   read = (n) => fs.readFileSync(dir + n)
 const guard = fs.readFileSync(
   process.env.MKI_GUARD ||
-    (graduation ? 'public/builds/launch-guard-v2.so' : 'public/builds/launch-guard.so'),
+    (opening
+      ? 'public/builds/launch-guard-v3.so'
+      : graduation
+        ? 'public/builds/launch-guard-v2.so'
+        : 'public/builds/launch-guard.so'),
 )
 if (graduation) {
-  const meta = JSON.parse(fs.readFileSync('src/launch/graduation.json'))
+  const meta = JSON.parse(
+    fs.readFileSync(opening ? 'src/launch/opening.json' : 'src/launch/graduation.json'),
+  )
   assert.equal(await sha(guard), meta.binary)
 } else if (main) await checkBinary(guard)
 const vm = new LiteSVM().withLogBytesLimit(23000n)
+if (opening) vm.setRent(new Rent(2575n, 1, 50))
 if (main) {
   const clock = vm.getClock()
   clock.slot = 487964890n
@@ -98,6 +109,11 @@ for (const [n, address] of [
     executable: false,
   })
 }
+if (opening && process.argv.includes('--client')) {
+  const { checkOpeningClient } = await import('./launch-opening-client.mjs')
+  await checkOpeningClient(vm, user, guard, vanity)
+  process.exit(0)
+}
 function acc(addr) {
   const a = vm.getAccount(addr)
   return a?.exists ? { owner: pk(a.programAddress), data: a.data } : null
@@ -124,12 +140,35 @@ async function execute(ixs, signers = [], shouldFail = false, failureProgram = P
   }
   return Number(result.computeUnitsConsumed())
 }
-async function launch(spec, change, failureProgram) {
-  const mint = key(),
+async function launch(spec, change, failureProgram, commit = !vanity) {
+  const mint = vanity || (opening ? await testMint() : key()),
     cfg = key()
-  const plan = await instructions(spec, who, String(cfg.publicKey), String(mint.publicKey), chain.name)
+  const plan = await instructions(
+    spec,
+    who,
+    String(cfg.publicKey),
+    String(mint.publicKey),
+    chain.name,
+    opening,
+  )
   const { ixs, terms } = plan
   if (change) await change(ixs, terms)
+  if (!change && !commit) {
+    // A simulated bank leaves the reusable disposable vanity mint uninitialized.
+    const tx = message(who, ixs, vm.latestBlockhash())
+    tx.sign([user, cfg, mint])
+    const result = vm.simulateTransaction(dec.decode(tx.serialize()))
+    if (result instanceof FailedTransactionMetadata)
+      throw Error(spec.supply + '/' + spec.reserve + ' ' + result.meta().logs().slice(-3).join(' '))
+    const get = (id) => {
+      const a = result.postAccounts().find((a) => a.address === id)
+      return a && { owner: pk(a.programAddress), data: a.data }
+    }
+    decodeLaunch(get(terms.config), get(terms.pool), get(terms.mint), terms, true)
+    const openingCap = (terms.start ** 2n * BigInt(spec.supply) * 1_000_000n + (1n << 127n)) >> 128n
+    assert.equal(openingCap, 30_000_000_000n)
+    return terms
+  }
   const result = await execute(ixs, [cfg, mint], !!change, failureProgram)
   if (change) {
     for (const a of [terms.config, terms.pool, terms.mint, terms.metadata])
@@ -177,6 +216,7 @@ if (main) {
   demo.uri = plan.uri
   console.log('Verified sealed mainnet profile in LiteSVM', plan.uri)
 }
+const initialDemo = { ...demo }
 const terms = await launch(demo)
 demo.uri = '' // Leave packet room for intentional account and instruction mutations.
 for (const supply of supplies)
@@ -218,16 +258,16 @@ await launch(
 )
 await launch(
   { ...demo, reserve: graduation ? '499' : '0.1' },
-  changeConfig((c) => Object.assign(c, shape(demo))),
+  changeConfig((c) => Object.assign(c, shape(demo, opening))),
 )
 if (graduation) {
-  // DBC detects this inconsistent supply before invoking the guard.
+  // V2 fails in DBC. The v3 guard checks the precise threshold even when DBC accepts it.
   await launch(
     demo,
     changeConfig((c) => {
       c.migrationQuoteThreshold -= 1n
     }),
-    DBC,
+    opening ? PROGRAM : DBC,
   )
   await launch(
     demo,
@@ -260,6 +300,71 @@ if (graduation) {
       c.curve[0].liquidity -= 1n
     }),
   )
+}
+if (opening) {
+  console.log('All 802 original-price and target combinations verified at 30 SOL')
+  const wrong = key(),
+    config = key()
+  const badMint = await instructions(
+    demo,
+    who,
+    String(config.publicKey),
+    String(wrong.publicKey),
+    chain.name,
+    true,
+  )
+  if (!String(wrong.publicKey).endsWith('MKi')) await execute(badMint.ixs, [config, wrong], true)
+  const orderSpec = {
+    ...initialDemo,
+    supply: 1_000_000_000,
+    reserve: '397',
+    creatorPct: 100,
+    curveFeeBps: 250,
+    poolFeeBps: 250,
+  }
+  const rent = Number(vm.minimumBalanceForRentExemption(165n))
+  const order = await openingOrder(
+    orderSpec,
+    who,
+    String(config.publicKey),
+    String(vanity.publicKey),
+    500_000_000n,
+    rent,
+  )
+  await execute(order.setup, [config])
+  const data = order.launch[5].data
+  for (const [delta, program] of [
+    [1n, DBC],
+    [-1n, PROGRAM],
+  ]) {
+    data.writeBigUInt64LE(order.first.output + delta, 16)
+    await execute(order.launch, [vanity], true, program)
+    for (const addr of [order.terms.mint, order.terms.pool, order.terms.metadata, order.dest, order.wrap])
+      assert(!acc(addr), 'Buy failure must roll back mint and pool')
+    assert(acc(order.terms.config))
+  }
+  data.writeBigUInt64LE(order.first.output, 16)
+  const tx = message(who, order.launch, vm.latestBlockhash())
+  tx.sign([user, vanity])
+  const sim = vm.simulateTransaction(dec.decode(tx.serialize()))
+  if (sim instanceof FailedTransactionMetadata) throw Error(sim.meta().logs().slice(-3).join(' '))
+  const get = (id) => {
+    const a = sim.postAccounts().find((a) => a.address === id)
+    return a && { owner: pk(a.programAddress), data: a.data }
+  }
+  const state = decodeLaunch(
+    acc(order.terms.config),
+    get(order.terms.pool),
+    get(order.terms.mint),
+    order.terms,
+  )
+  assert.equal(state.quote, order.first.net)
+  assert.equal(tokens(get(order.dest), who, order.terms.mint), order.first.output)
+  assert.equal(state.creatorFees, 10_000_000n)
+  assert.equal(state.base + order.first.output, state.supply)
+  console.log('Verified atomic first buy, two rollback cases, no prior trading and exact creator balance.')
+  Object.assign(terms, await launch(initialDemo, undefined, undefined, true))
+  vanity = null
 }
 const transport = async ({ payload: { id, method, params } }) => {
   const raw = (s) => {

@@ -29,7 +29,7 @@ export type Claim = {
 }
 
 export function checkPoolFees(pool: Pool, t: Terms) {
-  if (t.version !== 2) return
+  if (t.version < 2) return
   const f = pool.poolFees
   const expected = Buffer.alloc(32)
   expected.writeBigUInt64LE(BigInt(t.poolFeeBps!) * 100_000n)
@@ -84,7 +84,7 @@ export async function claimInstructions(
   holding: Account | null,
 ) {
   const t = r.terms
-  if (t.version !== 2 || t.cluster !== networks.mainnet.genesis || actor !== t.creator)
+  if (t.version < 2 || t.cluster !== networks.mainnet.genesis || actor !== t.creator)
     throw Error('Connect the original creator wallet to claim rewards.')
   const payer = k.createNoopSigner(walletAddress(actor))
   const rpc = k.createSolanaRpc(networks.mainnet.url)

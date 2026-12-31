@@ -15,6 +15,7 @@ import { payer } from './mainnet.ts'
 import { sol } from './policy.ts'
 import pins from './mainnet.json' with { type: 'json' }
 import original from './build.json' with { type: 'json' }
+import opening from './opening.json' with { type: 'json' }
 import graduation from './graduation.json' with { type: 'json' }
 
 export const amount = (n: number) => sol(BigInt(n)) + ' SOL'
@@ -118,7 +119,12 @@ export default function Deploy() {
       else await action()
     })
   }
-  const build = review?.complete && review.generation === 2 ? graduation : original
+  const build =
+    review?.complete && review.generation === 3
+      ? opening
+      : review?.complete && review.generation === 2
+        ? graduation
+        : original
   const step = review && !review.complete ? review.step : undefined
   return (
     <div className="ml">

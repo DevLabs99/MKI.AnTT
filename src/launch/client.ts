@@ -14,6 +14,7 @@ import * as k from '@solana/kit'
 import * as d from '@meteora-ag/dynamic-bonding-curve-sdk'
 import {
   decodeLaunch,
+  checkConfig,
   DBC,
   WSOL,
   TOKEN,
@@ -28,10 +29,12 @@ import {
 } from './venue.ts'
 import { decodeProfile, sha, type LaunchSpec, type Scenario, rehearse, modes } from './policy.ts'
 import { networks, assertLocation, type Network } from './networks.ts'
-import { mainnetState, originalSlot } from './mainnet.ts'
+import { mainnetState, originalSlot, graduationSlot } from './mainnet.ts'
 import build from './build.json' with { type: 'json' }
 
 import { tokenAccount, tokens, maxBuy, swapInstructions, type Order, type Trade } from './trades.ts'
+import { openingOrder, configId, type FirstOrder } from './creator.ts'
+import { suffix } from './mint.ts'
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
 export type Wallet = {
   publicKey: { toString: () => string } | null
@@ -45,7 +48,7 @@ export const acct = (a: StoredAccount | null) =>
   a && { ...a, data: Buffer.from(a.data[0], 'base64'), owner: pk(a.owner) }
 type Signer = Keypair | k.KeyPairSigner
 export type Plan = {
-  action: 'Launch' | 'Buy' | 'Sell' | 'Graduate' | ClaimAction
+  action: 'Configure' | 'Launch' | 'Buy' | 'Sell' | 'Graduate' | ClaimAction
   terms: Terms
   hash: string
   actor: string
@@ -61,6 +64,7 @@ export type Plan = {
   claim?: Claim
   deposit?: number
   received?: bigint
+  first?: FirstOrder & { wrap: string }
 }
 const wireTx = (wire: string) => VersionedTransaction.deserialize(Buffer.from(wire, 'base64'))
 export function poolLock(account: ReturnType<typeof acct>, mint: string, terms?: Terms) {
@@ -302,6 +306,7 @@ export function launchClient(network: Network) {
     signers: Signer[],
     trade?: Trade,
     claim?: Claim,
+    first?: Plan['first'],
   ): Promise<Plan> {
     const available = await balance(actor)
     if (available <= 0)
@@ -315,7 +320,7 @@ export function launchClient(network: Network) {
     ).value
     const tx = message(actor, ixs, blockhash),
       wire = encode(tx)
-    const report = await simulate(wire, actor, terms, action, false, trade, claim)
+    const report = await simulate(wire, actor, terms, action, false, trade, claim, first)
     const fee = (
       await rpc('getFeeForMessage', [
         Buffer.from(tx.message.serialize()).toString('base64'),
@@ -330,14 +335,19 @@ export function launchClient(network: Network) {
       fee > 30000 ||
       !Number.isSafeInteger(debit) ||
       (!claim && action !== 'Sell' && debit < fee) ||
-      debit > Number(trade?.input ?? 0n) + 35000000 ||
+      debit > Number(trade?.input ?? (action === 'Launch' ? first?.input : 0n) ?? 0n) + 35000000 ||
+      (first && action === 'Launch' && debit < Number(first.input) + fee) ||
+      (action === 'Configure' && (debit > 5000000 || !first)) ||
       debit >= available ||
       !Number.isSafeInteger(expiry)
     )
       throw Error('Debit or fee outside the review limit. Refresh and review again.')
+    if (action === 'Configure' && first && available < Number(first.input) + debit + 22_000_000)
+      throw Error('Add SOL for the creator buy and launch deposits before setting up the curve.')
     if (claim) checkClaimDebit(claim, report.deposit, fee, debit)
     return {
       action,
+      first,
       claim,
       deposit: report.deposit,
       terms,
@@ -363,6 +373,7 @@ export function launchClient(network: Network) {
     sigVerify: boolean,
     trade?: Trade,
     claim?: Claim,
+    first?: Plan['first'],
   ) {
     const amm = await d.deriveDammV2PoolAddress(t.graduationConfig, k.address(t.mint), WSOL)
     const { value: v } = await rpc('simulateTransaction', [
@@ -379,7 +390,9 @@ export function launchClient(network: Network) {
             t.pool,
             t.mint,
             amm,
-            ...(trade || claim ? [tokenAccount(actor, t.mint), tokenAccount(actor, WSOL)] : []),
+            ...(trade || claim || first
+              ? [tokenAccount(actor, t.mint), first?.wrap ?? tokenAccount(actor, WSOL)]
+              : []),
             ...(claim?.position ? [claim.position] : []),
           ],
         },
@@ -391,12 +404,39 @@ export function launchClient(network: Network) {
           JSON.stringify(v.err).slice(0, 130) +
           '. Check the balance and curve state.',
       )
+    // Some RPCs return a vacant system account for an address with no state.
     const [payer, cfg, pool, mint, graduated, holding, wrapped, position] = (
-      v.accounts as StoredAccount[]
-    ).map(acct)
+      v.accounts as (StoredAccount | null)[]
+    )
+      .map(acct)
+      .map((a) =>
+        a && !a.executable && a.lamports === 0 && a.data.length === 0 && a.owner.equals(PublicKey.default)
+          ? null
+          : a,
+      )
     if (!payer || !Number.isSafeInteger(payer.lamports) || !v.unitsConsumed)
       throw Error('Simulation did not return all account data.')
-    const state = decodeLaunch(cfg, pool, mint, t, action === 'Launch')
+    if (action === 'Configure') {
+      checkConfig(cfg, t)
+      if (!first || pool || mint || holding || wrapped || graduated)
+        throw Error('The selected mint or first-buy accounts already exist.')
+      return { after: payer.lamports, deposit: 0, compute: v.unitsConsumed as number, tokensAfter: 0n }
+    }
+    const state = decodeLaunch(cfg, pool, mint, t, action === 'Launch' && !first)
+    if (first) {
+      if (
+        action !== 'Launch' ||
+        actor !== t.creator ||
+        state.migrated ||
+        graduated ||
+        state.quote !== first.net ||
+        state.supply !== BigInt(t.units) * 1_000_000n ||
+        state.base + first.output !== state.supply ||
+        tokens(holding, actor, t.mint) !== first.output ||
+        (wrapped && (wrapped.lamports !== 0 || wrapped.data.length !== 0))
+      )
+        throw Error('Launch simulation did not deliver the exact first buy to the creator. Nothing sent.')
+    }
     const deposit = claim ? checkClaimResult(claim, t, state.creatorFees, graduated, position, holding) : 0
     if (trade) {
       if (
@@ -421,30 +461,102 @@ export function launchClient(network: Network) {
       tokensAfter: trade ? tokens(holding, actor, t.mint) : 0n,
     }
   }
-  async function prepare(spec: LaunchSpec, actor: string, mode: Scenario = modes[0]) {
+  // Cache only the public config reference. A retry must verify its contents again.
+  type PendingConfig = { address: string; sig: string; expiry: number }
+  const configured = new Map<string, PendingConfig>()
+  async function saveConfig(plan: Plan, sig: string) {
+    const id = await configId(plan.terms)
+    const entry = { address: plan.terms.config, sig, expiry: plan.expiry }
+    configured.set(id, entry)
+    try {
+      localStorage.setItem(id, JSON.stringify(entry))
+    } catch {
+      /* tab cache still available */
+    }
+  }
+  async function prepare(
+    spec: LaunchSpec,
+    actor: string,
+    mode: Scenario = modes[0],
+    mint?: Keypair,
+    input = 0n,
+  ) {
     if (!rehearse(spec, mode).passed || mode !== modes[0])
       throw Error('Reset the failed scenario before preparing a launch.')
     walletAddress(actor)
     const proof = await readiness()
+    if (main && proof.generation !== 3)
+      throw Error('New launches are waiting for guard v3. No transaction created.')
+    if (!mint || !String(mint.publicKey).endsWith(suffix))
+      throw Error('Wait for your MKi contract address.')
+    if (!main && input !== 0n) throw Error('The atomic creator buy requires the upgraded mainnet guard.')
     const config = Keypair.generate(),
-      mint = Keypair.generate()
+      ca = String(mint.publicKey)
     const { terms, ixs, hash } = await instructions(
       spec,
       actor,
       String(config.publicKey),
-      String(mint.publicKey),
+      ca,
       network,
+      main,
     )
     if (proof.generation !== terms.version)
       throw Error('This target requires a different guard version. Refresh the launchpad.')
-    return review('Launch', terms, hash, actor, ixs, [config, mint])
+    if (!input) return review('Launch', terms, hash, actor, ixs, [config, mint])
+    const id = await configId(terms)
+    let entry = configured.get(id)
+    if (!entry)
+      try {
+        entry = JSON.parse(localStorage.getItem(id) || 'null')
+      } catch {
+        /* storage disabled */
+      }
+    if (entry) {
+      const {
+        accounts: [cfg],
+      } = await multiple([entry.address])
+      if (cfg) checkConfig(cfg, terms)
+      else {
+        const [status] = (
+          await rpc('getSignatureStatuses', [[entry.sig], { searchTransactionHistory: true }])
+        ).value
+        if (
+          !status?.err &&
+          (status ||
+            !Number.isSafeInteger(entry.expiry) ||
+            (await rpc('getBlockHeight', [{ commitment: 'finalized' }])) <= entry.expiry)
+        )
+          throw Error('Curve setup is still finalizing. Wait and retry with this wallet.')
+        entry = undefined
+      }
+    }
+    const rent = await rpc('getMinimumBalanceForRentExemption', [165, { commitment: 'confirmed' }])
+    const order = await openingOrder(spec, actor, entry?.address ?? terms.config, ca, input, rent)
+    message(actor, order.launch, PublicKey.default.toString())
+    const first = { ...order.first, wrap: order.wrap }
+    return entry
+      ? review('Launch', order.terms, order.hash, actor, order.launch, [mint], undefined, undefined, first)
+      : review(
+          'Configure',
+          order.terms,
+          order.hash,
+          actor,
+          order.setup,
+          [config],
+          undefined,
+          undefined,
+          first,
+        )
   }
   async function signSend(plan: Plan, w: Wallet, save: (sig: string) => void) {
     if (!w?.signTransaction || String(w.publicKey) !== plan.actor)
       throw Error('Reconnect the reviewed wallet.')
     const checkVersion = async () => {
       const proof = await readiness()
-      if (plan.action === 'Launch' && plan.terms.version !== proof.generation)
+      if (
+        (plan.action === 'Launch' || plan.action === 'Configure') &&
+        plan.terms.version !== proof.generation
+      )
         throw Error('Guard changed. Prepare a new launch.')
     }
     await checkVersion()
@@ -490,7 +602,16 @@ export function launchClient(network: Network) {
     const wire = encode(tx),
       sig = sigOf(tx)
     const now = await balance(plan.actor),
-      result = await simulate(wire, plan.actor, plan.terms, plan.action, true, plan.trade, plan.claim)
+      result = await simulate(
+        wire,
+        plan.actor,
+        plan.terms,
+        plan.action,
+        true,
+        plan.trade,
+        plan.claim,
+        plan.first,
+      )
     if (plan.claim) checkClaimDebit(plan.claim, result.deposit, plan.fee, now - result.after)
     if (plan.trade) {
       await recheckHoldings(plan)
@@ -502,6 +623,8 @@ export function launchClient(network: Network) {
     if (main) await checkVersion()
     else await cluster()
     await fresh()
+    verifyPlan()
+    if (plan.action === 'Configure') await saveConfig(plan, sig)
     verifyPlan()
     save(sig)
     const answer = await rpc('sendTransaction', [
@@ -532,7 +655,7 @@ export function launchClient(network: Network) {
       !r?.meta ||
       r.meta.err ||
       !Number.isSafeInteger(r.slot) ||
-      r.slot < (main && proof.generation === 2 ? originalSlot : proof.deployedSlot)
+      r.slot < (main && proof.generation >= 2 ? originalSlot : proof.deployedSlot)
     )
       throw Error('No successful finalized launch for this build yet. Recheck the signature.')
     const tx = wireTx(r.transaction[0]),
@@ -545,9 +668,7 @@ export function launchClient(network: Network) {
       !guard ||
       m.addressTableLookups.length ||
       String(m.staticAccountKeys[guard.programIdIndex]) !== PROGRAM ||
-      (guard.data[0] === 1
-        ? ixs.length !== 5 || guard.data.length !== 3
-        : ixs.length !== 4 || guard.data.length !== 7)
+      (guard.data.length !== 3 && guard.data.length !== 7 && guard.data.length !== 8)
     )
       throw Error('This is not a guarded MKI launch.')
     const [creator, config, pool, mint, partner] = guard.accountKeyIndexes.map((n) =>
@@ -555,26 +676,54 @@ export function launchClient(network: Network) {
     )
     const args = Buffer.from(guard.data)
     const [tag, index, creatorPct] = args
-    // Upgrades take effect in the next slot. A v1 receipt can share the upgrade slot.
+    const opening = tag >= 0x30 && tag <= 0x33
+    const bought = opening && args.length === 8
+    const v2cut = proof.generation === 3 ? graduationSlot : proof.deployedSlot
     if (
       tag === 1
-        ? proof.generation === 2 && r.slot > proof.deployedSlot
-        : proof.generation !== 2 || r.slot <= proof.deployedSlot
+        ? proof.generation >= 2 && r.slot > v2cut
+        : opening
+          ? proof.generation !== 3 || r.slot <= proof.deployedSlot || !mint.endsWith(suffix)
+          : proof.generation < 2 ||
+            r.slot <= v2cut ||
+            (proof.generation === 3 && r.slot > proof.deployedSlot)
     )
       throw Error('Launch version does not match the deployment slot.')
+    if (ixs.length !== (bought ? 8 : tag === 1 ? 5 : 4)) throw Error('Unexpected launch instruction count.')
     const { name, symbol, uri } = d
       .getInitializeVirtualPoolWithSplTokenInstructionDataDecoder()
-      .decode(ixs[ixs.length - 2].data).params
+      .decode(ixs[bought ? 1 : ixs.length - 2].data).params
     const spec = {
       name,
       symbol,
       uri,
-      ...decodeProfile(tag, index),
+      ...decodeProfile(opening ? tag - 0x10 : tag, index),
       ...(tag === 1 ? {} : { curveFeeBps: args.readUInt16LE(3), poolFeeBps: args.readUInt16LE(5) }),
       creatorPct,
       partner,
     }
-    const { terms, ixs: expected, hash } = await instructions(spec, creator, config, mint, network)
+    const base = await instructions(spec, creator, config, mint, network, opening)
+    let { terms, ixs: expected, hash } = base
+    let first: FirstOrder | undefined
+    if (bought) {
+      const input = Buffer.from(ixs[5].data).readBigUInt64LE(8)
+      const rent = Number(Buffer.from(ixs[3].data).readBigUInt64LE(60) - input)
+      const order = await openingOrder(spec, creator, config, mint, input, rent)
+      const destIndex = m.staticAccountKeys.findIndex((k) => String(k) === order.dest)
+      const received = r.meta.postTokenBalances?.find(
+        (b: { accountIndex: number }) => b.accountIndex === destIndex,
+      )
+      if (
+        !received ||
+        received.owner !== creator ||
+        received.mint !== mint ||
+        received.uiTokenAmount.amount !== String(order.first.output)
+      )
+        throw Error('The creator purchase could not be verified from the launch receipt.')
+      first = order.first
+      expected = order.launch
+      hash = order.hash
+    }
     if (
       pool !== terms.pool ||
       !Buffer.from(message(creator, expected, m.recentBlockhash).message.serialize()).equals(
@@ -594,6 +743,7 @@ export function launchClient(network: Network) {
       hash,
       sig,
       liquidity,
+      first,
       launchSlot: r.slot as number,
       observedSlot: slot,
       program: proof,
